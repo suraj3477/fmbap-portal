@@ -8,6 +8,10 @@ const props = defineProps({
         type: Array,
         default: () => []
     },
+    stateSummaries: {
+        type: Array,
+        default: () => []
+    },
     height: {
         type: String,
         default: '580px'
@@ -85,8 +89,60 @@ const locationGeoMap = {
     'west bengal': { lat: 26.5400, lng: 88.7199 },
     'jalpaiguri': { lat: 26.5400, lng: 88.7199 },
     'cooch behar': { lat: 26.3239, lng: 89.4510 },
+    'coochbehar': { lat: 26.3239, lng: 89.4510 },
     'alipurduar': { lat: 26.4919, lng: 89.5271 },
-    'siliguri': { lat: 26.7271, lng: 88.3953 }
+    'siliguri': { lat: 26.7271, lng: 88.3953 },
+    'darrang': { lat: 26.4525, lng: 92.0296 },
+    'darrang (mangaldoi)': { lat: 26.4416, lng: 92.0273 },
+    'mangoldoi': { lat: 26.4416, lng: 92.0273 },
+    'mangaldoi': { lat: 26.4416, lng: 92.0273 },
+    'sonitpur (tezpur)': { lat: 26.6338, lng: 92.8006 },
+    'kamrup metro': { lat: 26.1445, lng: 91.7362 },
+    'kamrup (palasbari-gumi)': { lat: 26.1200, lng: 91.5000 },
+    'cachar (silchar)': { lat: 24.8333, lng: 92.7789 },
+    'lakhimpur (dhakuakhana)': { lat: 27.2116, lng: 94.4420 },
+    'dhakuakhana': { lat: 27.2116, lng: 94.4420 },
+    'golaghat (dergaon)': { lat: 26.6970, lng: 93.9800 },
+    'churachandpur': { lat: 24.3333, lng: 93.6833 },
+    'jiribam': { lat: 24.8000, lng: 93.1167 },
+    'imphal west': { lat: 24.8170, lng: 93.9168 },
+    'imphal east': { lat: 24.8200, lng: 93.9800 },
+    'thoubal': { lat: 24.6333, lng: 94.0000 },
+    'senapati': { lat: 25.2667, lng: 94.0167 },
+    'tengnoupal': { lat: 24.3833, lng: 94.1500 },
+    'mokokchung': { lat: 26.3228, lng: 94.5136 },
+    'peren': { lat: 25.5120, lng: 93.7430 },
+    'phek': { lat: 25.6634, lng: 94.4700 },
+    'zunheboto': { lat: 25.9667, lng: 94.5167 },
+    'mon': { lat: 26.7500, lng: 95.1000 },
+    'mon (tizit)': { lat: 26.9000, lng: 95.0833 },
+    'wokha': { lat: 26.0965, lng: 94.2591 },
+    'saiha': { lat: 22.4900, lng: 92.9800 },
+    'khowai': { lat: 24.0667, lng: 91.6000 },
+    'unakoti': { lat: 24.3200, lng: 92.0100 },
+    'unakoti (kumarghat)': { lat: 24.1600, lng: 92.0300 },
+    'north tripura': { lat: 24.3700, lng: 92.1600 },
+    'north tripura (dharmanagar)': { lat: 24.3667, lng: 92.1667 },
+    'dhalai (kamalpur)': { lat: 24.2000, lng: 91.8333 },
+    'gomati (south tripura)': { lat: 23.4500, lng: 91.5000 },
+    'east sikkim': { lat: 27.3300, lng: 88.6200 },
+    'pakyong (east sikkim)': { lat: 27.2300, lng: 88.5900 },
+    'south sikkim': { lat: 27.1667, lng: 88.3667 },
+    'west sikkim': { lat: 27.2833, lng: 88.2500 },
+    'north sikkim': { lat: 27.5167, lng: 88.5333 },
+    'pakke kesang': { lat: 27.1500, lng: 93.1000 },
+    'papum pare': { lat: 27.1000, lng: 93.6200 },
+    'papum pare (itanagar)': { lat: 27.0844, lng: 93.6053 },
+    'east kameng': { lat: 27.3000, lng: 93.0300 },
+    'west kameng': { lat: 27.2600, lng: 92.4100 },
+    'east siang': { lat: 28.0667, lng: 95.3333 },
+    'east siang (pasighat)': { lat: 28.0667, lng: 95.3333 },
+    'west siang': { lat: 28.1700, lng: 94.8000 },
+    'lower siang (likabali)': { lat: 27.6500, lng: 94.7000 },
+    'shi yomi (mechuka)': { lat: 28.6000, lng: 94.1333 },
+    'tawang': { lat: 27.5860, lng: 91.8594 },
+    'changlang': { lat: 27.1333, lng: 95.7333 },
+    'upper subansiri': { lat: 27.9833, lng: 94.2167 }
 };
 
 const getSchemeCoords = (scheme, index) => {
@@ -108,8 +164,16 @@ const getSchemeCoords = (scheme, index) => {
 };
 
 const availableStates = computed(() => {
-    const states = new Set(props.schemes.map(s => s.state).filter(Boolean));
-    return ['ALL', ...Array.from(states)];
+    const states = new Set([
+        ...props.schemes.map(s => s.state).filter(Boolean),
+        ...(props.stateSummaries || []).map(s => s.state).filter(Boolean),
+    ]);
+    return ['ALL', ...Array.from(states).sort()];
+});
+
+const selectedAbstractSummary = computed(() => {
+    if (selectedState.value === 'ALL') return null;
+    return (props.stateSummaries || []).find(s => s.state === selectedState.value) || null;
 });
 
 const availableBasins = computed(() => {
@@ -310,6 +374,34 @@ const updateMarkers = () => {
         markerMap.set(scheme.id, marker);
         markersLayer.addLayer(marker);
     });
+
+    if (filteredSchemes.value.length === 0 && selectedAbstractSummary.value) {
+        const key = selectedState.value.toLowerCase().trim();
+        const coords = locationGeoMap[key] || { lat: 25.5788, lng: 91.8933 };
+        const abs = selectedAbstractSummary.value;
+        const absMarker = L.marker([coords.lat, coords.lng], {
+            icon: L.divIcon({
+                className: 'custom-gis-pin',
+                html: `<div class="relative flex flex-col items-center cursor-pointer" style="transform: translate(-50%, -100%);">
+                    <div style="background-color: #0F4C9F;" class="px-2.5 py-0.5 rounded-full text-white text-[10px] font-black border-2 border-white shadow-md whitespace-nowrap">
+                        ${abs.state}: ₹${parseFloat(abs.total_released_cr || 0).toFixed(2)} Cr Rel.
+                    </div>
+                </div>`,
+                iconSize: [120, 28],
+                iconAnchor: [60, 28],
+            }),
+        });
+        absMarker.bindPopup(`
+            <div class="p-1 text-xs min-w-[230px]">
+                <div class="font-black text-[#0F4C9F] mb-1">${abs.state} — Official Abstract Summary</div>
+                <p class="text-[11px] text-slate-600 mb-1">XI Plan Funds Released: <strong>₹${parseFloat(abs.xi_released_cr || 0).toFixed(2)} Cr</strong></p>
+                <p class="text-[11px] text-slate-600">Total Released: <strong>₹${parseFloat(abs.total_released_cr || 0).toFixed(2)} Cr</strong> (0 itemized scheme rows in sheet)</p>
+            </div>
+        `);
+        markersLayer.addLayer(absMarker);
+        map.setView([coords.lat, coords.lng], 8);
+        return;
+    }
 
     if (bounds.length > 0 && map && !selectedScheme.value) {
         map.fitBounds(bounds, { padding: [40, 40], maxZoom: 9 });
@@ -697,7 +789,20 @@ watch([selectedState, selectedStatus, selectedBasin, searchQuery, () => props.sc
                 <!-- Scheme Cards List (Scrollable) -->
                 <div class="flex-1 overflow-y-auto p-2.5 space-y-2">
                     <div
-                        v-if="filteredSchemes.length === 0"
+                        v-if="filteredSchemes.length === 0 && selectedAbstractSummary"
+                        class="p-4 rounded-xl bg-blue-50 border border-blue-200 text-xs space-y-1.5"
+                    >
+                        <div class="font-black text-[#0F4C9F]">{{ selectedAbstractSummary.state }} — Official Abstract Record</div>
+                        <p class="text-slate-700 leading-relaxed">
+                            XI Plan Funds Released: <strong>₹{{ parseFloat(selectedAbstractSummary.xi_released_cr || 0).toFixed(2) }} Cr</strong> &bull;
+                            Total Central Released: <strong>₹{{ parseFloat(selectedAbstractSummary.total_released_cr || 0).toFixed(2) }} Cr</strong>.
+                        </p>
+                        <p class="text-[10px] text-slate-500">
+                            No individual scheme-wise rows are itemized for {{ selectedAbstractSummary.state }} in the BB state workbook.
+                        </p>
+                    </div>
+                    <div
+                        v-else-if="filteredSchemes.length === 0"
                         class="p-6 text-center text-slate-400 text-xs"
                     >
                         No schemes match your filter criteria.

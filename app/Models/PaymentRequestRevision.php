@@ -17,6 +17,7 @@ class PaymentRequestRevision extends Model
         'status_at_revision',
         'requested_amount_cr',
         'bb_recommended_amount_cr',
+        'bb_recommended_date',
         'approved_amount_cr',
         'deduction_amount_cr',
         'curtailment_reason',
@@ -49,6 +50,7 @@ class PaymentRequestRevision extends Model
         return [
             'voucher_doc_paths'        => 'array',
             'additional_doc_paths'     => 'array',
+            'bb_recommended_date'      => 'date',
             'sanction_order_date'      => 'date',
             'requested_amount_cr'      => 'decimal:2',
             'bb_recommended_amount_cr' => 'decimal:2',

@@ -53,9 +53,11 @@ Route::middleware(['auth', 'verified', 'approved'])->group(function () {
 
         $statsSchemeQuery = \App\Models\Scheme::forUser($user);
         $totalSanctioned = (clone $statsSchemeQuery)->sum('sanctioned_amount_cr');
-        $totalReleased = $approvedRequests->sum(function($r) {
+        $baselineCsReleased = round(((float) (clone $statsSchemeQuery)->sum('fund_utilised_cs_lakh')) / 100, 2);
+        $claimsReleased = (float) $approvedRequests->sum(function($r) {
             return $r->approved_amount_cr !== null ? (float)$r->approved_amount_cr : (float)$r->requested_amount_cr;
         });
+        $totalReleased = round($baselineCsReleased + $claimsReleased, 2);
 
         $totalSchemes = (clone $statsSchemeQuery)->count();
         $completedSchemes = (clone $statsSchemeQuery)->where('physical_status', 'Completed')->count();
@@ -64,13 +66,24 @@ Route::middleware(['auth', 'verified', 'approved'])->group(function () {
             ? round((clone $statsSchemeQuery)->avg('physical_progress_pct'), 1)
             : 0;
 
+        $totalCentralEntitlement = round((float) (clone $statsSchemeQuery)->get()->sum(function ($s) {
+            return ($s->central_share_cr !== null && (float)$s->central_share_cr > 0)
+                ? (float)$s->central_share_cr
+                : ((float)$s->sanctioned_amount_cr * (((float)($s->central_share_pct ?: 90)) / 100));
+        }), 2);
+        $totalStateEntitlement = round(max(0, (float)$totalSanctioned - $totalCentralEntitlement), 2);
+        $totalStateReleased = round((float) (clone $statsSchemeQuery)->sum('state_share_released_cr'), 2);
+
         $summary = [
-            'total_projects'        => $totalSchemes,
-            'completed_schemes'     => $completedSchemes,
-            'ongoing_schemes'       => $ongoingSchemes,
-            'total_sanctioned_cr'   => number_format($totalSanctioned, 2),
-            'total_released_cr'     => number_format($totalReleased, 2),
-            'avg_physical_progress' => $avgPhysical,
+            'total_projects'                  => $totalSchemes,
+            'completed_schemes'               => $completedSchemes,
+            'ongoing_schemes'                 => $ongoingSchemes,
+            'total_sanctioned_cr'             => number_format($totalSanctioned, 2),
+            'total_released_cr'               => number_format($totalReleased, 2),
+            'total_central_share_cr'          => number_format($totalCentralEntitlement, 2),
+            'total_state_share_cr'            => number_format($totalStateEntitlement, 2),
+            'total_state_released_cr'         => number_format($totalStateReleased, 2),
+            'avg_physical_progress'           => $avgPhysical,
         ];
 
         $moduleCounts = [
@@ -90,7 +103,7 @@ Route::middleware(['auth', 'verified', 'approved'])->group(function () {
                 if ($user->isState()) {
                     $q->where('state', $user->state);
                 }
-                $q->latest();
+                $q->with('bbMonitoringReport')->latest();
             },
             'progressReports' => function ($q) use ($user) {
                 if ($user->isState()) {
@@ -102,29 +115,70 @@ Route::middleware(['auth', 'verified', 'approved'])->group(function () {
         ])->orderByDesc('id')->get();
 
         foreach ($schemes as $scheme) {
-            if ($scheme->fmbapProject && !empty($scheme->fmbapProject->funding_pattern)) {
-                $parts = explode('/', $scheme->fmbapProject->funding_pattern);
-                if (count($parts) === 2 && is_numeric($parts[0]) && is_numeric($parts[1])) {
-                    $cPct = (int) $parts[0];
-                    $sPct = (int) $parts[1];
-                    if ($scheme->central_share_pct != $cPct || $scheme->state_share_pct != $sPct) {
-                        $scheme->update([
-                            'central_share_pct' => $cPct,
-                            'state_share_pct'   => $sPct,
-                        ]);
-                    }
-                    $scheme->central_share_pct = $cPct;
-                    $scheme->state_share_pct = $sPct;
-                }
-            }
+            $scheme->enrichFinancialMetrics();
         }
 
+        $planSummaryQuery = \App\Models\FmbapStatePlanSummary::orderBy('sl_no');
+        if ($user->isState() && !empty($user->state)) {
+            $planSummaryQuery->where('state', $user->state);
+        }
+        $statePlanSummaries = $planSummaryQuery->get();
+
+        if ($user->isState() && $totalSchemes === 0 && $statePlanSummaries->isNotEmpty()) {
+            $abstractRel = (float) $statePlanSummaries->sum('total_released_cr');
+            $summary['total_released_cr'] = number_format($abstractRel, 2);
+            $summary['abstract_released_note'] = 'Official XI Plan Abstract Release (0 itemized scheme rows)';
+        }
+
+        $stateBreakdown = $statePlanSummaries->map(function ($plan) use ($schemes) {
+            $stSchemes = $schemes->where('state', $plan->state);
+            $count = $stSchemes->count();
+            $completed = $stSchemes->filter(fn ($s) => $s->physical_status === 'Completed' || (float) $s->physical_progress_pct >= 100)->count();
+            $ongoing = max(0, $count - $completed);
+
+            return [
+                'sl_no'                  => $plan->sl_no,
+                'state'                  => $plan->state,
+                'schemes_count'          => $count,
+                'completed_count'        => $completed,
+                'ongoing_count'          => $ongoing,
+                'sanctioned_cr'          => round((float) $stSchemes->sum('sanctioned_amount_cr'), 2),
+                'executed_cr'            => round((float) $stSchemes->sum('executed_amount_cr'), 2),
+                'central_share_cr'       => round((float) $stSchemes->sum('central_share_entitlement_cr'), 2),
+                'state_share_cr'         => round((float) $stSchemes->sum('state_share_entitlement_cr'), 2),
+                'cs_released_cr'         => round((float) $stSchemes->sum('released_central_share_cr'), 2),
+                'ss_released_cr'         => round((float) $stSchemes->sum('released_state_share_cr'), 2),
+                'cs_balance_cr'          => round((float) $stSchemes->sum('balance_central_share_cr'), 2),
+                'ss_balance_cr'          => round((float) $stSchemes->sum('balance_state_share_cr'), 2),
+                'funding_proposal_cr'    => round((float) $stSchemes->sum('funding_proposal_amount_cr'), 2),
+                'xi_works'               => (int) $plan->xi_works,
+                'xi_cost_cr'             => (float) $plan->xi_cost_cr,
+                'xi_released_cr'         => (float) $plan->xi_released_cr,
+                'xii_works'              => (int) $plan->xii_works,
+                'xii_cost_cr'            => (float) $plan->xii_cost_cr,
+                'xii_released_cr'        => (float) $plan->xii_released_cr,
+                'total_xi_xii_works'     => (int) $plan->total_xi_xii_works,
+                'total_xi_xii_cost_cr'   => (float) $plan->total_xi_xii_cost_cr,
+                'total_xi_xii_released_cr' => (float) $plan->total_xi_xii_released_cr,
+                'beyond_xii_works'       => (int) $plan->beyond_xii_works,
+                'beyond_xii_cost_cr'     => (float) $plan->beyond_xii_cost_cr,
+                'yearly_releases'        => $plan->yearly_releases ?? [],
+                'abstract_total_rel_cr'  => (float) $plan->total_released_cr,
+                'abstract_bal_ss_cr'     => (float) $plan->balance_ss_cr,
+                'abstract_bal_cs_cr'     => (float) $plan->balance_cs_cr,
+                'abstract_bal_total_cr'  => (float) $plan->balance_total_cr,
+                'uc_tracker_json'        => $plan->uc_tracker_json,
+            ];
+        })->values();
+
         return Inertia::render('Dashboard', [
-            'userRole'     => $user->role,
-            'moduleCounts' => $moduleCounts,
-            'summary'      => $summary,
-            'schemes'      => $schemes,
-            'projects'     => [],
+            'userRole'           => $user->role,
+            'moduleCounts'       => $moduleCounts,
+            'summary'            => $summary,
+            'schemes'            => $schemes,
+            'stateBreakdown'     => $stateBreakdown,
+            'statePlanSummaries' => $statePlanSummaries,
+            'projects'           => [],
         ]);
     })->name('dashboard');
     Route::get('/fmbap', [FmbapProjectController::class, 'index'])->name('fmbap.dashboard');

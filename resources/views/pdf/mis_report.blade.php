@@ -117,6 +117,42 @@
         </tbody>
     </table>
 
+    @if(!empty($state_plan_summaries) && count($state_plan_summaries) > 0)
+        <div class="section-title">2B. Official 9-State Plan-Wise Abstract (XI Plan, XII Plan &amp; Beyond XII)</div>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th style="width: 4%;">#</th>
+                    <th style="width: 18%;">State</th>
+                    <th style="width: 8%; text-align: center;">XI Nos</th>
+                    <th style="width: 11%; text-align: right;">XI Rel. (Cr)</th>
+                    <th style="width: 8%; text-align: center;">XII Nos</th>
+                    <th style="width: 11%; text-align: right;">XII Rel. (Cr)</th>
+                    <th style="width: 8%; text-align: center;">Beyond XII</th>
+                    <th style="width: 12%; text-align: right;">Total Rel. (Cr)</th>
+                    <th style="width: 10%; text-align: right;">Bal CS (Cr)</th>
+                    <th style="width: 10%; text-align: right;">Bal SS (Cr)</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($state_plan_summaries as $sp)
+                    <tr>
+                        <td style="text-align: center;">{{ $sp->sl_no }}</td>
+                        <td><strong>{{ $sp->state }}</strong></td>
+                        <td style="text-align: center;">{{ $sp->xi_works }}</td>
+                        <td style="text-align: right;">₹{{ number_format((float)$sp->xi_released_cr, 2) }}</td>
+                        <td style="text-align: center;">{{ $sp->xii_works }}</td>
+                        <td style="text-align: right;">₹{{ number_format((float)$sp->xii_released_cr, 2) }}</td>
+                        <td style="text-align: center;">{{ $sp->beyond_xii_works }}</td>
+                        <td style="text-align: right; color: #047857; font-weight: bold;">₹{{ number_format((float)$sp->total_released_cr, 2) }}</td>
+                        <td style="text-align: right;">₹{{ number_format((float)$sp->balance_cs_cr, 2) }}</td>
+                        <td style="text-align: right;">₹{{ number_format((float)$sp->balance_ss_cr, 2) }}</td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
     <div class="section-title">3. River Basin Allocation Matrix</div>
     <table class="table">
         <thead>

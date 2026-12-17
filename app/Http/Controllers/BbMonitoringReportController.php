@@ -68,6 +68,7 @@ class BbMonitoringReportController extends Controller
             'bb_financial_progress_pct'        => 'nullable|numeric|min:0|max:100',
             'bb_financial_progress_description'=> 'nullable|string',
             'bb_recommended_amount_cr'         => 'nullable|numeric|min:0',
+            'bb_recommended_date'              => 'nullable|date',
             'bb_recommendation_justification'  => 'nullable|string',
             'bb_report_doc'                    => 'nullable|file|mimes:pdf|max:204800',
             'geo_files.*.file'                 => 'nullable|file|mimes:jpeg,png,jpg,mp4|max:20480',
@@ -96,11 +97,15 @@ class BbMonitoringReportController extends Controller
             'bb_financial_progress_pct'        => $validated['bb_financial_progress_pct'] ?? $report->bb_financial_progress_pct,
             'bb_financial_progress_description'=> $validated['bb_financial_progress_description'] ?? $report->bb_financial_progress_description,
             'bb_recommended_amount_cr'         => $validated['bb_recommended_amount_cr'] ?? $report->bb_recommended_amount_cr,
+            'bb_recommended_date'              => $validated['bb_recommended_date'] ?? $report->bb_recommended_date,
             'bb_recommendation_justification'  => $validated['bb_recommendation_justification'] ?? $report->bb_recommendation_justification,
         ]);
 
         if (isset($validated['bb_recommended_amount_cr'])) {
             $paymentRequest->bb_recommended_amount_cr = $validated['bb_recommended_amount_cr'];
+        }
+        if (isset($validated['bb_recommended_date'])) {
+            $paymentRequest->bb_recommended_date = $validated['bb_recommended_date'];
         }
 
         if ($request->hasFile('bb_report_doc')) {
@@ -139,6 +144,12 @@ class BbMonitoringReportController extends Controller
             if (isset($validated['bb_recommended_amount_cr'])) {
                 $paymentRequest->bb_recommended_amount_cr = $validated['bb_recommended_amount_cr'];
             }
+            if (!empty($validated['bb_recommended_date'])) {
+                $paymentRequest->bb_recommended_date = $validated['bb_recommended_date'];
+            } elseif ($decision === 'FORWARDED_TO_MOJS' && empty($paymentRequest->bb_recommended_date)) {
+                $paymentRequest->bb_recommended_date = now()->toDateString();
+                $report->bb_recommended_date = $paymentRequest->bb_recommended_date;
+            }
             $paymentRequest->bb_remarks = $validated['bb_remarks'] 
                 ?? $report->bb_physical_progress_description 
                 ?: ($decision === 'FORWARDED_TO_MOJS' 
@@ -150,7 +161,7 @@ class BbMonitoringReportController extends Controller
             }
             $paymentRequest->save();
 
-            $recommendedTxt = $paymentRequest->bb_recommended_amount_cr !== null ? " (Recommended: ₹{$paymentRequest->bb_recommended_amount_cr} Cr)" : "";
+            $recommendedTxt = $paymentRequest->bb_recommended_amount_cr !== null ? " (Recommended: ₹{$paymentRequest->bb_recommended_amount_cr} Cr" . ($paymentRequest->bb_recommended_date ? " on " . \Carbon\Carbon::parse($paymentRequest->bb_recommended_date)->format('d M Y') : '') . ")" : "";
             $actionLabel = $decision === 'FORWARDED_TO_MOJS' 
                 ? "BB Inspection Completed{$recommendedTxt} & Forwarded to MoJS" 
                 : ($decision === 'NEEDS_CORRECTION' ? 'BB Sent Back for Correction' : 'BB Rejected Request');
@@ -161,6 +172,7 @@ class BbMonitoringReportController extends Controller
                 'financial_progress_pct'         => $report->bb_financial_progress_pct ?? $paymentRequest->financial_progress_pct,
                 'financial_progress_description' => $report->bb_financial_progress_description ?? $paymentRequest->financial_progress_description,
                 'bb_recommended_amount_cr'       => $paymentRequest->bb_recommended_amount_cr,
+                'bb_recommended_date'            => $paymentRequest->bb_recommended_date,
                 'bb_remarks'                     => $paymentRequest->bb_remarks,
             ]);
         } else {

@@ -122,6 +122,8 @@ const onSchemeSelected = (scheme) => {
         costCr = parseFloat(scheme.estimated_cost_lakh) / 100;
     }
     form.value.estimated_cost_cr = costCr > 0 ? costCr.toFixed(2) : '';
+    const execCr = parseFloat(scheme.executed_amount_cr) || (scheme.fund_utilised_total_lakh ? parseFloat(scheme.fund_utilised_total_lakh) / 100 : 0);
+    form.value.executed_amount_cr = execCr > 0 ? execCr.toFixed(2) : '';
 
     // 3. Central & State Share
     const centralCr = scheme.central_share_entitlement_cr !== undefined 
@@ -137,11 +139,13 @@ const onSchemeSelected = (scheme) => {
     let relCentral = 0;
     let relState = 0;
 
-    if (scheme.approved_claims_release_cr !== undefined && parseFloat(scheme.approved_claims_release_cr) > 0) {
-        relCentral = parseFloat(scheme.approved_claims_release_cr);
-        relState = (cPct > 0) ? (relCentral * (sPct / cPct)) : 0;
-    } else if (scheme.released_central_share_cr !== undefined && parseFloat(scheme.released_central_share_cr) > 0) {
+    if (scheme.released_central_share_cr !== undefined && parseFloat(scheme.released_central_share_cr) > 0) {
         relCentral = parseFloat(scheme.released_central_share_cr);
+        relState = (scheme.released_state_share_cr !== undefined && parseFloat(scheme.released_state_share_cr) > 0)
+            ? parseFloat(scheme.released_state_share_cr)
+            : ((cPct > 0) ? (relCentral * (sPct / cPct)) : 0);
+    } else if (scheme.approved_claims_release_cr !== undefined && parseFloat(scheme.approved_claims_release_cr) > 0) {
+        relCentral = parseFloat(scheme.approved_claims_release_cr);
         relState = (cPct > 0) ? (relCentral * (sPct / cPct)) : 0;
     } else {
         const proj = scheme.fmbap_project || scheme.fmbapProject;

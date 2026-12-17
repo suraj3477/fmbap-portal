@@ -102,10 +102,12 @@ onMounted(() => {
         costCr = (parseFloat(scheme.estimated_cost_lakh) / 100).toFixed(2);
     }
 
-    const relCentral = scheme?.approved_claims_release_cr 
-        ? parseFloat(scheme.approved_claims_release_cr).toFixed(2)
-        : (scheme?.released_central_share_cr || proj?.released_central_share_cr || '0.00');
-    const relState = (cPct > 0) ? ((parseFloat(relCentral) * (sPct / cPct)).toFixed(2)) : '0.00';
+    const relCentral = scheme?.released_central_share_cr
+        ? parseFloat(scheme.released_central_share_cr).toFixed(2)
+        : (scheme?.approved_claims_release_cr || proj?.released_central_share_cr || '0.00');
+    const relState = scheme?.released_state_share_cr
+        ? parseFloat(scheme.released_state_share_cr).toFixed(2)
+        : ((cPct > 0) ? ((parseFloat(relCentral) * (sPct / cPct)).toFixed(2)) : '0.00');
     const balCentral = scheme?.balance_central_share_cr || proj?.balance_central_share_cr || '';
 
     const initialCr = props.paymentRequest.requested_amount_cr;
@@ -124,7 +126,7 @@ onMounted(() => {
         state_remarks: props.paymentRequest.state_remarks || proj?.remarks || '',
         // FMBAP Financial Tracking
         estimated_cost_cr: costCr,
-        executed_amount_cr: proj?.executed_amount_cr || '',
+        executed_amount_cr: scheme?.executed_amount_cr || proj?.executed_amount_cr || '',
         funding_pattern: scheme?.funding_pattern || proj?.funding_pattern || `${cPct}/${sPct}`,
         central_share_cr: scheme?.central_share_entitlement_cr || proj?.central_share_cr || '',
         state_share_cr: scheme?.state_share_entitlement_cr || proj?.state_share_cr || '',

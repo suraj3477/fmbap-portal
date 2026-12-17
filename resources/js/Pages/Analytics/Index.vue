@@ -448,6 +448,43 @@ const switchTab = (tab) => {
     closeSchemeDrawer();
 };
 
+const statePlanSummaries = computed(() => props.analytics?.state_plan_summaries || []);
+const yearColumns = ['2017-18', '2018-19', '2019-20', '2020-21', '2021-22', '2022-23', '2023-24', '2024-25', '2025-26', '2026-27'];
+const assamUcTracker = computed(() => {
+    const assam = statePlanSummaries.value.find(s => s.state === 'Assam');
+    return assam?.uc_tracker_json || null;
+});
+
+const planSummaryTotals = computed(() => {
+    const list = statePlanSummaries.value;
+    const sumNum = (k) => list.reduce((a, r) => a + (parseFloat(r[k]) || 0), 0);
+    const sumInt = (k) => list.reduce((a, r) => a + (parseInt(r[k] || 0, 10) || 0), 0);
+    const yrTotals = {};
+    yearColumns.forEach((yr) => {
+        yrTotals[yr] = list.reduce((a, r) => a + (parseFloat(r.yearly_releases?.[yr]) || 0), 0);
+    });
+    return {
+        xi_works: sumInt('xi_works'),
+        xi_cost_cr: sumNum('xi_cost_cr'),
+        xi_released_cr: sumNum('xi_released_cr'),
+        xii_works: sumInt('xii_works'),
+        xii_cost_cr: sumNum('xii_cost_cr'),
+        xii_released_cr: sumNum('xii_released_cr'),
+        total_xi_xii_works: sumInt('total_xi_xii_works'),
+        total_xi_xii_cost_cr: list.reduce((a, r) => a + (parseFloat(r.xi_cost_cr) || 0) + (parseFloat(r.xii_cost_cr) || 0), 0),
+        total_xi_xii_released_cr: sumNum('total_xi_xii_released_cr'),
+        beyond_xii_works: sumInt('beyond_xii_works'),
+        beyond_xii_cost_cr: sumNum('beyond_xii_cost_cr'),
+        yearly_releases: yrTotals,
+        total_released_cr: sumNum('total_released_cr'),
+        balance_ss_cr: sumNum('balance_ss_cr'),
+        balance_cs_cr: sumNum('balance_cs_cr'),
+        balance_total_cr: sumNum('balance_total_cr'),
+    };
+});
+
+const stateScorecard = computed(() => props.analytics?.state_scorecard || []);
+
 if (typeof window !== 'undefined') {
     window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
@@ -545,6 +582,20 @@ if (typeof window !== 'undefined') {
                         :class="(pmKpis.overdue_count || 0) > 0 ? 'bg-rose-100 text-rose-800 border border-rose-300' : 'bg-purple-100 text-purple-900'"
                     >
                         {{ (pmKpis.total_projects || 0) - (pmKpis.settled_count || 0) }} Pending
+                    </span>
+                </button>
+
+                <!-- TAB 3: BB Consolidated Abstract (9 States & FY 2026-27 UC Tracker) -->
+                <button
+                    v-if="statePlanSummaries.length > 0"
+                    type="button"
+                    @click="switchTab('PLAN_SUMMARY')"
+                    :class="activeTab === 'PLAN_SUMMARY' ? 'border-b-2 border-emerald-600 text-emerald-950 bg-emerald-50/70 font-black' : 'text-slate-500 hover:text-slate-900 font-bold'"
+                    class="py-3 px-5 transition cursor-pointer flex items-center gap-2 rounded-t-xl"
+                >
+                    <span>📊 Plan-Wise State Abstract &amp; UC Tracker</span>
+                    <span class="px-2 py-0.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-900">
+                        {{ statePlanSummaries.length }} States
                     </span>
                 </button>
 
@@ -1401,6 +1452,199 @@ if (typeof window !== 'undefined') {
 
                 </div>
 
+                <!-- ═════════════════════════════════════════════════════════════ -->
+                <!-- 📊 TAB 3: OFFICIAL BB 9-STATE PLAN SUMMARY & UC TRACKER       -->
+                <!-- ═════════════════════════════════════════════════════════════ -->
+                <div v-if="activeTab === 'PLAN_SUMMARY'" class="space-y-6">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                        <div>
+                            <span class="px-2.5 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-900 border border-emerald-200">
+                                OFFICIAL BRAHMAPUTRA BOARD REPORTING ABSTRACT
+                            </span>
+                            <h3 class="text-base sm:text-lg font-black text-slate-900 mt-1">
+                                Status of FMBAP Schemes Under Jurisdiction of Brahmaputra Board (Rs. in Crore)
+                            </h3>
+                            <p class="text-xs text-slate-500">
+                                Consolidated XI Plan, XII Plan, Beyond XII Plan works, annual CS disbursals (2017–2027), and pending State/Central balances across all 9 states.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Official Summary Headline Pills -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                        <div class="p-4 rounded-xl bg-blue-50 border border-blue-200">
+                            <span class="text-[10px] font-black text-blue-700 uppercase block">Total Approved Schemes (XI+XII+Beyond)</span>
+                            <strong class="text-2xl font-black text-blue-950 font-mono">269 Nos</strong>
+                            <span class="text-[11px] text-blue-700 block mt-0.5">201 XI + 64 XII + 4 Beyond XII (incl. Meghalaya)</span>
+                        </div>
+                        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+                            <span class="text-[10px] font-black text-slate-600 uppercase block">Approved Cost (Abstract)</span>
+                            <strong class="text-2xl font-black text-slate-900 font-mono">₹3,989.92 Cr</strong>
+                            <span class="text-[11px] text-slate-500 block mt-0.5">Across 9 North-East &amp; Basin States</span>
+                        </div>
+                        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+                            <span class="text-[10px] font-black text-emerald-700 uppercase block">Total Central Share Released</span>
+                            <strong class="text-2xl font-black text-emerald-950 font-mono">₹2,662.65 Cr</strong>
+                            <span class="text-[11px] text-emerald-700 block mt-0.5">XI Plan + XII Plan + FY 2017-27</span>
+                        </div>
+                        <div class="p-4 rounded-xl bg-amber-50 border border-amber-200">
+                            <span class="text-[10px] font-black text-amber-800 uppercase block">Balance Central &amp; State Share</span>
+                            <strong class="text-2xl font-black text-amber-950 font-mono">₹238.69 Cr CS</strong>
+                            <span class="text-[11px] text-amber-800 block mt-0.5">SS Bal: ₹20.73 Cr | Combined Bal: ₹259.42 Cr</span>
+                        </div>
+                    </div>
+
+                    <!-- 9-State Plan Matrix Table -->
+                    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                        <table class="w-full text-[11px] text-left border-collapse">
+                            <thead class="bg-[#0F4C9F] text-white uppercase font-black text-[10px]">
+                                <tr>
+                                    <th class="py-2.5 px-2.5 text-center">#</th>
+                                    <th class="py-2.5 px-3 min-w-[130px] sticky left-0 bg-[#0F4C9F]">State</th>
+                                    <th class="py-2.5 px-2 text-center">XI Works</th>
+                                    <th class="py-2.5 px-2 text-right">XI Cost</th>
+                                    <th class="py-2.5 px-2 text-right">XI Rel.</th>
+                                    <th class="py-2.5 px-2 text-center">XII Works</th>
+                                    <th class="py-2.5 px-2 text-right">XII Cost</th>
+                                    <th class="py-2.5 px-2 text-right">XII Rel.</th>
+                                    <th class="py-2.5 px-2 text-center bg-[#0c3f84]">XI+XII Nos</th>
+                                    <th class="py-2.5 px-2 text-right bg-[#0c3f84]">XI+XII Cost</th>
+                                    <th class="py-2.5 px-2 text-right bg-[#0c3f84]">XI+XII Rel.</th>
+                                    <th class="py-2.5 px-2 text-center">Beyond XII</th>
+                                    <th class="py-2.5 px-2 text-right">Beyond XII Cost</th>
+                                    <th v-for="yr in yearColumns" :key="yr" class="py-2.5 px-2 text-right whitespace-nowrap">{{ yr }}</th>
+                                    <th class="py-2.5 px-3 text-right bg-emerald-900">Total Rel.</th>
+                                    <th class="py-2.5 px-2.5 text-right">Bal SS</th>
+                                    <th class="py-2.5 px-2.5 text-right">Bal CS</th>
+                                    <th class="py-2.5 px-2.5 text-right bg-[#0a3673]">Bal Total</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 font-mono text-slate-800">
+                                <tr v-for="st in statePlanSummaries" :key="st.id" class="hover:bg-blue-50/40">
+                                    <td class="py-2 px-2.5 text-center text-slate-400 font-bold">{{ st.sl_no }}</td>
+                                    <td class="py-2 px-3 font-sans font-bold text-slate-900 sticky left-0 bg-white border-r border-slate-100">{{ st.state }}</td>
+                                    <td class="py-2 px-2 text-center">{{ st.xi_works }}</td>
+                                    <td class="py-2 px-2 text-right">{{ parseFloat(st.xi_cost_cr).toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-right">{{ parseFloat(st.xi_released_cr).toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-center">{{ st.xii_works }}</td>
+                                    <td class="py-2 px-2 text-right">{{ parseFloat(st.xii_cost_cr).toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-right">{{ parseFloat(st.xii_released_cr).toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-center font-bold bg-slate-50/60">{{ st.total_xi_xii_works }}</td>
+                                    <td class="py-2 px-2 text-right bg-slate-50/60">{{ parseFloat(st.total_xi_xii_cost_cr).toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-right font-bold bg-slate-50/60">{{ parseFloat(st.total_xi_xii_released_cr).toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-center">{{ st.beyond_xii_works }}</td>
+                                    <td class="py-2 px-2 text-right">{{ parseFloat(st.beyond_xii_cost_cr).toFixed(3) }}</td>
+                                    <td v-for="yr in yearColumns" :key="yr" class="py-2 px-2 text-right" :class="(st.yearly_releases?.[yr] || 0) > 0 ? 'font-bold text-blue-900' : 'text-slate-300'">
+                                        {{ parseFloat(st.yearly_releases?.[yr] || 0).toFixed(2) }}
+                                    </td>
+                                    <td class="py-2 px-3 text-right font-black text-emerald-900 bg-emerald-50/50">{{ parseFloat(st.total_released_cr).toFixed(2) }}</td>
+                                    <td class="py-2 px-2.5 text-right">{{ parseFloat(st.balance_ss_cr).toFixed(2) }}</td>
+                                    <td class="py-2 px-2.5 text-right font-bold text-amber-800">{{ parseFloat(st.balance_cs_cr).toFixed(2) }}</td>
+                                    <td class="py-2 px-2.5 text-right font-black text-slate-900 bg-slate-50">{{ parseFloat(st.balance_total_cr).toFixed(2) }}</td>
+                                </tr>
+                            </tbody>
+                            <tfoot class="bg-slate-100 border-t-2 border-slate-300 font-mono font-black text-slate-900">
+                                <tr>
+                                    <td class="py-2.5 px-2.5 text-center">Σ</td>
+                                    <td class="py-2.5 px-3 font-sans sticky left-0 bg-slate-100">Total (All 9 States)</td>
+                                    <td class="py-2.5 px-2 text-center">{{ planSummaryTotals.xi_works }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ planSummaryTotals.xi_cost_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ planSummaryTotals.xi_released_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-center">{{ planSummaryTotals.xii_works }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ planSummaryTotals.xii_cost_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ planSummaryTotals.xii_released_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-center">{{ planSummaryTotals.total_xi_xii_works }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ planSummaryTotals.total_xi_xii_cost_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ planSummaryTotals.total_xi_xii_released_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-center">{{ planSummaryTotals.beyond_xii_works }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ planSummaryTotals.beyond_xii_cost_cr.toFixed(2) }}</td>
+                                    <td v-for="yr in yearColumns" :key="yr" class="py-2.5 px-2 text-right text-blue-950">
+                                        {{ (planSummaryTotals.yearly_releases[yr] || 0).toFixed(2) }}
+                                    </td>
+                                    <td class="py-2.5 px-3 text-right text-emerald-900 bg-emerald-100/70">{{ planSummaryTotals.total_released_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2.5 text-right">{{ planSummaryTotals.balance_ss_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2.5 text-right text-amber-900">{{ planSummaryTotals.balance_cs_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2.5 text-right bg-slate-200">{{ planSummaryTotals.balance_total_cr.toFixed(2) }}</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+
+                    <!-- Assam Plan & FY 2026-27 UC Status Tracker -->
+                    <div v-if="assamUcTracker" class="p-4 rounded-xl bg-amber-50/60 border border-amber-200 space-y-3">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <div>
+                                <h4 class="text-xs font-black uppercase tracking-wider text-amber-950">
+                                    Assam Plan Summary &amp; FY {{ assamUcTracker.fy }} Release &amp; Utilization Certificate (UC) Compliance Tracker
+                                </h4>
+                                <p class="text-[11px] text-amber-900 mt-0.5">
+                                    XI Plan: <strong>100 Nos (₹996.14 Cr)</strong> &bull; XII Plan: <strong>41 Nos (₹1,386.97 Cr)</strong> &bull; Total (XI+XII): <strong>141 Nos (₹2,383.11 Cr)</strong> &bull; Central Share Released Till Date: <strong>₹1,629.02 Cr</strong> (+ FY 2026-27 ₹52.29 Cr)
+                                </p>
+                            </div>
+                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-200 text-amber-950 font-mono">
+                                FY Total: ₹{{ parseFloat(assamUcTracker.total_cr).toFixed(2) }} Cr
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                            <div v-for="uc in assamUcTracker.items" :key="uc.scheme_code" class="bg-white p-3 rounded-lg border flex items-center justify-between" :class="uc.uc_status.toLowerCase().includes('not') ? 'border-rose-300' : 'border-emerald-300'">
+                                <div>
+                                    <span class="font-mono font-black text-[#0F4C9F]">{{ uc.scheme_code }}</span>
+                                    <div class="font-mono font-bold text-slate-900 mt-0.5">₹{{ parseFloat(uc.amount_cr).toFixed(2) }} Cr</div>
+                                </div>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border" :class="uc.uc_status.toLowerCase().includes('not') ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-emerald-100 text-emerald-800 border-emerald-300'">
+                                    {{ uc.uc_status }}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Live State Performance & CPI Scorecard (All 9 States) -->
+                    <div v-if="stateScorecard.length > 0" class="space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <h4 class="text-xs font-black uppercase tracking-wider text-slate-800">
+                                Inter-State Portfolio Performance &amp; Release Scorecard (All 9 States)
+                            </h4>
+                            <span class="text-[11px] text-slate-500">Ranked by Composite Performance Index (CPI)</span>
+                        </div>
+                        <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                            <table class="w-full text-[11px] text-left border-collapse">
+                                <thead class="bg-slate-800 text-white uppercase font-black text-[10px]">
+                                    <tr>
+                                        <th class="py-2 px-3">Rank</th>
+                                        <th class="py-2 px-3">State / Jurisdiction</th>
+                                        <th class="py-2 px-3 text-center">Schemes (Done)</th>
+                                        <th class="py-2 px-3 text-center">Divisions / Dists</th>
+                                        <th class="py-2 px-3 text-right">Sanctioned (Cr)</th>
+                                        <th class="py-2 px-3 text-right">Released (Cr)</th>
+                                        <th class="py-2 px-3 text-center">Disbursal %</th>
+                                        <th class="py-2 px-3 text-center">Physical Avg %</th>
+                                        <th class="py-2 px-3 text-center">CPI Score</th>
+                                        <th class="py-2 px-3 text-center">Classification Tier</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100 font-mono text-slate-800">
+                                    <tr v-for="(sc, idx) in stateScorecard" :key="sc.state_name" class="hover:bg-blue-50/40">
+                                        <td class="py-2 px-3 font-bold text-slate-400">#{{ idx + 1 }}</td>
+                                        <td class="py-2 px-3 font-sans font-bold text-slate-900">{{ sc.state_name }}</td>
+                                        <td class="py-2 px-3 text-center">{{ sc.schemes_count }} ({{ sc.completed_count }})</td>
+                                        <td class="py-2 px-3 text-center">{{ sc.divisions_count }} / {{ sc.districts_count }}</td>
+                                        <td class="py-2 px-3 text-right">₹{{ parseFloat(sc.sanctioned_cr).toFixed(2) }}</td>
+                                        <td class="py-2 px-3 text-right font-bold text-emerald-800">₹{{ parseFloat(sc.released_cr).toFixed(2) }}</td>
+                                        <td class="py-2 px-3 text-center">{{ sc.disbursal_pct }}%</td>
+                                        <td class="py-2 px-3 text-center font-bold text-[#0F4C9F]">{{ sc.avg_physical_pct }}%</td>
+                                        <td class="py-2 px-3 text-center font-black">{{ sc.cpi_score }}</td>
+                                        <td class="py-2 px-3 text-center font-sans">
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-900 border border-blue-200">
+                                                {{ sc.tier }}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
             </div>
 
         </div>
@@ -1514,6 +1758,16 @@ if (typeof window !== 'undefined') {
                                     <div class="p-3 bg-teal-50/70 rounded-xl border border-teal-200">
                                         <span class="text-[10px] text-teal-700 block">Released So Far</span>
                                         <strong class="text-sm font-mono text-teal-900">₹{{ selectedScheme.released_central_cr }} Cr</strong>
+                                    </div>
+                                </div>
+                                <div v-if="selectedScheme.bb_recommended_amount_cr !== null && selectedScheme.bb_recommended_amount_cr !== undefined" class="p-3 bg-indigo-50 rounded-xl border border-indigo-200 flex items-center justify-between">
+                                    <div>
+                                        <span class="text-[10px] font-bold text-indigo-700 uppercase block">BB Recommended Release</span>
+                                        <strong class="text-sm font-mono font-black text-indigo-950">₹{{ parseFloat(selectedScheme.bb_recommended_amount_cr).toFixed(2) }} Cr</strong>
+                                    </div>
+                                    <div class="text-right">
+                                        <span class="text-[10px] font-bold text-indigo-700 uppercase block">BB Recommended Date</span>
+                                        <strong class="text-xs font-bold text-indigo-900">{{ selectedScheme.bb_recommended_date || 'Recorded' }}</strong>
                                     </div>
                                 </div>
                             </div>

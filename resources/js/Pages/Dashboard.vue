@@ -23,6 +23,8 @@ const props = defineProps({
         default: () => ({ fund_release: 0, monitoring_requests: 0, progress_reports: 0 })
     },
     schemes: { type: Array, default: () => [] },
+    stateBreakdown: { type: Array, default: () => [] },
+    statePlanSummaries: { type: Array, default: () => [] },
 });
 
 const page = usePage();
@@ -39,6 +41,54 @@ const canViewMis = computed(() => {
         return Boolean(user.value.can_view_mis);
     }
     return !isStateOfficial.value && (isBB.value || isMoJS.value || isSuperAdmin.value);
+});
+
+// Active State Summary Tab on Dashboard: 'CATALOGUE' | 'ABSTRACT'
+const stateOverviewTab = ref('CATALOGUE');
+const yearColumns = ['2017-18', '2018-19', '2019-20', '2020-21', '2021-22', '2022-23', '2023-24', '2024-25', '2025-26', '2026-27'];
+
+const stateTotals = computed(() => {
+    const rows = props.stateBreakdown || [];
+    const sumField = (key) => rows.reduce((acc, r) => acc + (parseFloat(r[key]) || 0), 0);
+    const yearlySums = {};
+    yearColumns.forEach((yr) => {
+        yearlySums[yr] = rows.reduce((acc, r) => acc + (parseFloat(r.yearly_releases?.[yr]) || 0), 0);
+    });
+    return {
+        schemes_count: rows.reduce((a, r) => a + (Number(r.schemes_count) || 0), 0),
+        completed_count: rows.reduce((a, r) => a + (Number(r.completed_count) || 0), 0),
+        ongoing_count: rows.reduce((a, r) => a + (Number(r.ongoing_count) || 0), 0),
+        sanctioned_cr: sumField('sanctioned_cr'),
+        executed_cr: sumField('executed_cr'),
+        central_share_cr: sumField('central_share_cr'),
+        state_share_cr: sumField('state_share_cr'),
+        cs_released_cr: sumField('cs_released_cr'),
+        ss_released_cr: sumField('ss_released_cr'),
+        cs_balance_cr: sumField('cs_balance_cr'),
+        ss_balance_cr: sumField('ss_balance_cr'),
+        funding_proposal_cr: sumField('funding_proposal_cr'),
+        xi_works: rows.reduce((a, r) => a + (Number(r.xi_works) || 0), 0),
+        xi_cost_cr: sumField('xi_cost_cr'),
+        xi_released_cr: sumField('xi_released_cr'),
+        xii_works: rows.reduce((a, r) => a + (Number(r.xii_works) || 0), 0),
+        xii_cost_cr: sumField('xii_cost_cr'),
+        xii_released_cr: sumField('xii_released_cr'),
+        total_xi_xii_works: rows.reduce((a, r) => a + (Number(r.total_xi_xii_works) || 0), 0),
+        total_xi_xii_cost_cr: rows.reduce((a, r) => a + (parseFloat(r.xi_cost_cr) || 0) + (parseFloat(r.xii_cost_cr) || 0), 0),
+        total_xi_xii_released_cr: sumField('total_xi_xii_released_cr'),
+        beyond_xii_works: rows.reduce((a, r) => a + (Number(r.beyond_xii_works) || 0), 0),
+        beyond_xii_cost_cr: sumField('beyond_xii_cost_cr'),
+        yearly_releases: yearlySums,
+        abstract_total_rel_cr: sumField('abstract_total_rel_cr'),
+        abstract_bal_ss_cr: sumField('abstract_bal_ss_cr'),
+        abstract_bal_cs_cr: sumField('abstract_bal_cs_cr'),
+        abstract_bal_total_cr: sumField('abstract_bal_total_cr'),
+    };
+});
+
+const assamUcTracker = computed(() => {
+    const assam = (props.stateBreakdown || []).find(r => r.state === 'Assam');
+    return assam?.uc_tracker_json || null;
 });
 
 // Active Main Tab: 'TABLE' | 'GIS_MAP' | 'ANALYTICS'
@@ -348,7 +398,7 @@ const submitManualScheme = () => {
                             ₹{{ summary?.total_sanctioned_cr || '0.00' }} <span class="text-sm font-semibold text-slate-500">Cr</span>
                         </div>
                         <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between font-medium">
-                            <span>Central 90% : State 10% Ratio</span>
+                            <span>Multi-Ratio (90:10 / 80:20 / 70:30 / 86:14)</span>
                             <span class="text-[#0F4C9F] font-bold">{{ totalSchemesCount }} Schemes</span>
                         </div>
                     </div>
@@ -365,7 +415,7 @@ const submitManualScheme = () => {
                             ₹{{ summary?.total_released_cr || '0.00' }} <span class="text-sm font-semibold text-emerald-700">Cr</span>
                         </div>
                         <div class="text-[11px] text-emerald-700 mt-1 font-medium">
-                            Released against verified GFR-12A UCs
+                            {{ summary?.abstract_released_note || 'CS Released (State Rel: ₹' + (summary?.total_state_released_cr || '0.00') + ' Cr)' }}
                         </div>
                     </div>
                 </div>
@@ -401,6 +451,223 @@ const submitManualScheme = () => {
                         </div>
                         <div class="w-full bg-blue-100 rounded-full h-2 mt-2 overflow-hidden">
                             <div class="bg-blue-600 h-full rounded-full transition-all duration-500" :style="{ width: `${summary?.avg_physical_progress || 0}%` }"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ─── 1B. STATE-WISE PORTFOLIO & PLAN ABSTRACT (ALL 9 STATES) ─── -->
+            <div v-if="stateBreakdown.length > 0" class="bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-2xs space-y-4">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h2 class="text-sm sm:text-base font-black text-slate-900 tracking-tight">
+                                State-Wise FMBAP Portfolio &amp; Plan Abstract
+                            </h2>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-[#0F4C9F] border border-blue-200">
+                                {{ stateBreakdown.length }} {{ stateBreakdown.length === 1 ? 'State Jurisdiction' : 'States Under BB Jurisdiction' }}
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Complete state-by-state breakdown covering Arunachal Pradesh, Assam, Manipur, Meghalaya, Mizoram, Nagaland, Sikkim, Tripura &amp; West Bengal (Rs. in Crore).
+                        </p>
+                    </div>
+
+                    <div class="inline-flex rounded-lg bg-slate-100 p-1 border border-slate-200 text-xs font-bold shrink-0">
+                        <button
+                            type="button"
+                            @click="stateOverviewTab = 'CATALOGUE'"
+                            :class="stateOverviewTab === 'CATALOGUE' ? 'bg-[#0F4C9F] text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                            class="px-3 py-1.5 rounded-md transition cursor-pointer"
+                        >
+                            📋 State Catalogue Financial Summary
+                        </button>
+                        <button
+                            type="button"
+                            @click="stateOverviewTab = 'ABSTRACT'"
+                            :class="stateOverviewTab === 'ABSTRACT' ? 'bg-emerald-700 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'"
+                            class="px-3 py-1.5 rounded-md transition cursor-pointer"
+                        >
+                            📊 XI / XII / Beyond XII Abstract
+                        </button>
+                    </div>
+                </div>
+
+                <!-- View A: Live Scheme Catalogue Breakdown by State -->
+                <div v-if="stateOverviewTab === 'CATALOGUE'" class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="w-full text-[11px] text-left border-collapse">
+                        <thead class="bg-[#0F4C9F] text-white uppercase font-black text-[10px]">
+                            <tr>
+                                <th class="py-2.5 px-2.5 text-center">#</th>
+                                <th class="py-2.5 px-3 sticky left-0 bg-[#0F4C9F] min-w-[140px]">State</th>
+                                <th class="py-2.5 px-2.5 text-center">Schemes</th>
+                                <th class="py-2.5 px-2.5 text-center">Done / Ongoing</th>
+                                <th class="py-2.5 px-2.5 text-right">S. Cost (Cr)</th>
+                                <th class="py-2.5 px-2.5 text-right">Executed (Cr)</th>
+                                <th class="py-2.5 px-2.5 text-right">Central Share</th>
+                                <th class="py-2.5 px-2.5 text-right">State Share</th>
+                                <th class="py-2.5 px-2.5 text-right">C.S. Released</th>
+                                <th class="py-2.5 px-2.5 text-right">S.S. Released</th>
+                                <th class="py-2.5 px-2.5 text-right">C.S. Balance</th>
+                                <th class="py-2.5 px-2.5 text-right">S.S. Balance</th>
+                                <th class="py-2.5 px-2.5 text-right">Abstract Total Rel.</th>
+                                <th class="py-2.5 px-2.5 text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 font-mono text-slate-800">
+                            <tr v-for="st in stateBreakdown" :key="st.sl_no" class="hover:bg-blue-50/40">
+                                <td class="py-2 px-2.5 text-center text-slate-400 font-bold">{{ st.sl_no }}</td>
+                                <td class="py-2 px-3 font-sans font-bold text-slate-900 sticky left-0 bg-white border-r border-slate-100">
+                                    {{ st.state }}
+                                    <span v-if="st.schemes_count === 0" class="block text-[9px] font-normal text-amber-700">Abstract release only</span>
+                                </td>
+                                <td class="py-2 px-2.5 text-center font-bold">{{ st.schemes_count }}</td>
+                                <td class="py-2 px-2.5 text-center">
+                                    <span class="text-emerald-700 font-bold">{{ st.completed_count }}</span> /
+                                    <span class="text-amber-700 font-bold">{{ st.ongoing_count }}</span>
+                                </td>
+                                <td class="py-2 px-2.5 text-right font-bold text-slate-900">{{ st.sanctioned_cr.toFixed(2) }}</td>
+                                <td class="py-2 px-2.5 text-right">{{ st.executed_cr.toFixed(2) }}</td>
+                                <td class="py-2 px-2.5 text-right">{{ st.central_share_cr.toFixed(2) }}</td>
+                                <td class="py-2 px-2.5 text-right">{{ st.state_share_cr.toFixed(2) }}</td>
+                                <td class="py-2 px-2.5 text-right font-bold text-emerald-800">{{ st.cs_released_cr.toFixed(2) }}</td>
+                                <td class="py-2 px-2.5 text-right font-bold text-purple-800">{{ st.ss_released_cr.toFixed(2) }}</td>
+                                <td class="py-2 px-2.5 text-right text-amber-800">{{ st.cs_balance_cr.toFixed(2) }}</td>
+                                <td class="py-2 px-2.5 text-right text-slate-600">{{ st.ss_balance_cr.toFixed(2) }}</td>
+                                <td class="py-2 px-2.5 text-right font-black text-[#0F4C9F] bg-blue-50/40">{{ st.abstract_total_rel_cr.toFixed(2) }}</td>
+                                <td class="py-2 px-2.5 text-center font-sans">
+                                    <Link
+                                        :href="route('schemes.index', { state: st.state })"
+                                        class="px-2 py-1 rounded bg-blue-50 hover:bg-[#0F4C9F] text-[#0F4C9F] hover:text-white text-[10px] font-bold transition whitespace-nowrap"
+                                    >
+                                        View &rarr;
+                                    </Link>
+                                </td>
+                            </tr>
+                        </tbody>
+                        <tfoot v-if="stateBreakdown.length > 1" class="bg-slate-100 border-t-2 border-slate-300 font-mono font-black text-slate-900">
+                            <tr>
+                                <td class="py-2.5 px-2.5 text-center">Σ</td>
+                                <td class="py-2.5 px-3 font-sans sticky left-0 bg-slate-100">All 9 States Total</td>
+                                <td class="py-2.5 px-2.5 text-center">{{ stateTotals.schemes_count }}</td>
+                                <td class="py-2.5 px-2.5 text-center">{{ stateTotals.completed_count }} / {{ stateTotals.ongoing_count }}</td>
+                                <td class="py-2.5 px-2.5 text-right">{{ stateTotals.sanctioned_cr.toFixed(2) }}</td>
+                                <td class="py-2.5 px-2.5 text-right">{{ stateTotals.executed_cr.toFixed(2) }}</td>
+                                <td class="py-2.5 px-2.5 text-right">{{ stateTotals.central_share_cr.toFixed(2) }}</td>
+                                <td class="py-2.5 px-2.5 text-right">{{ stateTotals.state_share_cr.toFixed(2) }}</td>
+                                <td class="py-2.5 px-2.5 text-right text-emerald-900">{{ stateTotals.cs_released_cr.toFixed(2) }}</td>
+                                <td class="py-2.5 px-2.5 text-right text-purple-900">{{ stateTotals.ss_released_cr.toFixed(2) }}</td>
+                                <td class="py-2.5 px-2.5 text-right text-amber-900">{{ stateTotals.cs_balance_cr.toFixed(2) }}</td>
+                                <td class="py-2.5 px-2.5 text-right">{{ stateTotals.ss_balance_cr.toFixed(2) }}</td>
+                                <td class="py-2.5 px-2.5 text-right text-[#0F4C9F]">{{ stateTotals.abstract_total_rel_cr.toFixed(2) }}</td>
+                                <td class="py-2.5 px-2.5 text-center font-sans text-[10px]">—</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <!-- View B: Official BB Plan Abstract Table -->
+                <div v-else class="space-y-4">
+                    <div class="overflow-x-auto rounded-xl border border-slate-200">
+                        <table class="w-full text-[11px] text-left border-collapse">
+                            <thead class="bg-[#0F4C9F] text-white uppercase font-black text-[10px]">
+                                <tr>
+                                    <th class="py-2.5 px-2 text-center">#</th>
+                                    <th class="py-2.5 px-3 sticky left-0 bg-[#0F4C9F] min-w-[130px]">State</th>
+                                    <th class="py-2.5 px-2 text-center">XI Works</th>
+                                    <th class="py-2.5 px-2 text-right">XI Cost</th>
+                                    <th class="py-2.5 px-2 text-right">XI Rel.</th>
+                                    <th class="py-2.5 px-2 text-center">XII Works</th>
+                                    <th class="py-2.5 px-2 text-right">XII Cost</th>
+                                    <th class="py-2.5 px-2 text-right">XII Rel.</th>
+                                    <th class="py-2.5 px-2 text-center bg-[#0c3f84]">XI+XII Nos</th>
+                                    <th class="py-2.5 px-2 text-right bg-[#0c3f84]">XI+XII Cost</th>
+                                    <th class="py-2.5 px-2 text-right bg-[#0c3f84]">XI+XII Rel.</th>
+                                    <th class="py-2.5 px-2 text-center">Beyond XII</th>
+                                    <th class="py-2.5 px-2 text-right">Beyond XII Cost</th>
+                                    <th v-for="yr in yearColumns" :key="yr" class="py-2.5 px-2 text-right whitespace-nowrap">{{ yr }}</th>
+                                    <th class="py-2.5 px-2.5 text-right bg-emerald-900">Total Rel.</th>
+                                    <th class="py-2.5 px-2 text-right">Bal SS</th>
+                                    <th class="py-2.5 px-2 text-right">Bal CS</th>
+                                    <th class="py-2.5 px-2 text-right bg-[#0a3673]">Bal Total</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-100 font-mono text-slate-800">
+                                <tr v-for="st in stateBreakdown" :key="st.sl_no" class="hover:bg-blue-50/40">
+                                    <td class="py-2 px-2 text-center text-slate-400 font-bold">{{ st.sl_no }}</td>
+                                    <td class="py-2 px-3 font-sans font-bold text-slate-900 sticky left-0 bg-white border-r border-slate-100">{{ st.state }}</td>
+                                    <td class="py-2 px-2 text-center">{{ st.xi_works }}</td>
+                                    <td class="py-2 px-2 text-right">{{ st.xi_cost_cr.toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-right">{{ st.xi_released_cr.toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-center">{{ st.xii_works }}</td>
+                                    <td class="py-2 px-2 text-right">{{ st.xii_cost_cr.toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-right">{{ st.xii_released_cr.toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-center font-bold bg-slate-50/60">{{ st.total_xi_xii_works }}</td>
+                                    <td class="py-2 px-2 text-right bg-slate-50/60">{{ st.total_xi_xii_cost_cr.toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-right font-bold bg-slate-50/60">{{ st.total_xi_xii_released_cr.toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-center">{{ st.beyond_xii_works }}</td>
+                                    <td class="py-2 px-2 text-right">{{ st.beyond_xii_cost_cr.toFixed(3) }}</td>
+                                    <td v-for="yr in yearColumns" :key="yr" class="py-2 px-2 text-right" :class="(st.yearly_releases?.[yr] || 0) > 0 ? 'font-bold text-blue-900' : 'text-slate-300'">
+                                        {{ parseFloat(st.yearly_releases?.[yr] || 0).toFixed(2) }}
+                                    </td>
+                                    <td class="py-2 px-2.5 text-right font-black text-emerald-900 bg-emerald-50/50">{{ st.abstract_total_rel_cr.toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-right">{{ st.abstract_bal_ss_cr.toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-right font-bold text-amber-800">{{ st.abstract_bal_cs_cr.toFixed(2) }}</td>
+                                    <td class="py-2 px-2 text-right font-black text-slate-900 bg-slate-50">{{ st.abstract_bal_total_cr.toFixed(2) }}</td>
+                                </tr>
+                            </tbody>
+                            <tfoot v-if="stateBreakdown.length > 1" class="bg-slate-100 border-t-2 border-slate-300 font-mono font-black text-slate-900">
+                                <tr>
+                                    <td class="py-2.5 px-2 text-center">Σ</td>
+                                    <td class="py-2.5 px-3 font-sans sticky left-0 bg-slate-100">Total (All 9 States)</td>
+                                    <td class="py-2.5 px-2 text-center">{{ stateTotals.xi_works }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ stateTotals.xi_cost_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ stateTotals.xi_released_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-center">{{ stateTotals.xii_works }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ stateTotals.xii_cost_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ stateTotals.xii_released_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-center">{{ stateTotals.total_xi_xii_works }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ stateTotals.total_xi_xii_cost_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ stateTotals.total_xi_xii_released_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-center">{{ stateTotals.beyond_xii_works }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ stateTotals.beyond_xii_cost_cr.toFixed(2) }}</td>
+                                    <td v-for="yr in yearColumns" :key="yr" class="py-2.5 px-2 text-right text-blue-950">
+                                        {{ (stateTotals.yearly_releases[yr] || 0).toFixed(2) }}
+                                    </td>
+                                    <td class="py-2.5 px-2.5 text-right text-emerald-900 bg-emerald-100/60">{{ stateTotals.abstract_total_rel_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-right">{{ stateTotals.abstract_bal_ss_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-right text-amber-900">{{ stateTotals.abstract_bal_cs_cr.toFixed(2) }}</td>
+                                    <td class="py-2.5 px-2 text-right bg-slate-200">{{ stateTotals.abstract_bal_total_cr.toFixed(2) }}</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+
+                    <!-- Assam Plan & FY 2026-27 UC Tracker -->
+                    <div v-if="assamUcTracker" class="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-3">
+                        <div class="flex items-center justify-between flex-wrap gap-2">
+                            <div>
+                                <h4 class="text-xs font-black uppercase tracking-wider text-amber-950">
+                                    Assam Plan Summary &amp; FY {{ assamUcTracker.fy }} UC Status Tracker
+                                </h4>
+                                <p class="text-[11px] text-amber-800 mt-0.5">
+                                    XI Plan: <strong>100 Nos (₹996.14 Cr)</strong> &bull; XII Plan: <strong>41 Nos (₹1,386.97 Cr)</strong> &bull; Total (XI+XII): <strong>141 Nos (₹2,383.11 Cr)</strong> &bull; Central Share Released till date: <strong>₹1,629.02 Cr</strong> (+ FY 2026-27 ₹52.29 Cr)
+                                </p>
+                            </div>
+                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-200 text-amber-950 font-mono">
+                                FY {{ assamUcTracker.fy }} Total: ₹{{ parseFloat(assamUcTracker.total_cr).toFixed(2) }} Cr
+                            </span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                            <div v-for="uc in assamUcTracker.items" :key="uc.scheme_code" class="bg-white p-3 rounded-lg border flex items-center justify-between" :class="uc.uc_status.toLowerCase().includes('not') ? 'border-rose-300' : 'border-emerald-300'">
+                                <div>
+                                    <span class="font-mono font-black text-[#0F4C9F]">{{ uc.scheme_code }}</span>
+                                    <div class="font-mono font-bold text-slate-900 mt-0.5">₹{{ parseFloat(uc.amount_cr).toFixed(2) }} Cr</div>
+                                </div>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border" :class="uc.uc_status.toLowerCase().includes('not') ? 'bg-rose-100 text-rose-800 border-rose-300' : 'bg-emerald-100 text-emerald-800 border-emerald-300'">
+                                    {{ uc.uc_status }}
+                                </span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -443,7 +710,7 @@ const submitManualScheme = () => {
 
                 <!-- GIS Map Embed with Side Explorer -->
                 <div class="rounded-lg overflow-hidden border border-slate-200 shadow-xs">
-                    <GisProjectMap :schemes="schemes" height="600px" />
+                    <GisProjectMap :schemes="schemes" :state-summaries="statePlanSummaries" height="600px" />
                 </div>
             </div>
 
@@ -488,7 +755,7 @@ const submitManualScheme = () => {
                 <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs space-y-4">
                     <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
                         <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">
-                            Statutory Funding Pattern Split (90:10)
+                            Statutory Funding Pattern Split (Central vs State)
                         </h3>
                         <span class="text-[11px] font-bold text-blue-900">₹{{ summary?.total_sanctioned_cr || '0.00' }} Cr Total</span>
                     </div>
@@ -498,12 +765,12 @@ const submitManualScheme = () => {
                             <div class="flex justify-between font-bold text-slate-700 mb-1">
                                 <span class="flex items-center gap-1.5">
                                     <span class="w-2 h-2 rounded-full bg-[#0F4C9F]"></span>
-                                    Central Assistance Outlay (90%)
+                                    Central Share Entitlement
                                 </span>
-                                <span class="font-black text-slate-900">₹{{ (parseFloat(summary?.total_sanctioned_cr || 0) * 0.9).toFixed(2) }} Cr</span>
+                                <span class="font-black text-slate-900">₹{{ summary?.total_central_share_cr || (parseFloat((summary?.total_sanctioned_cr || '0').replace(/,/g, '')) * 0.9).toFixed(2) }} Cr</span>
                             </div>
                             <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                                <div class="bg-[#0F4C9F] h-full rounded-full" style="width: 90%;"></div>
+                                <div class="bg-[#0F4C9F] h-full rounded-full" style="width: 80%;"></div>
                             </div>
                         </div>
 
@@ -511,18 +778,18 @@ const submitManualScheme = () => {
                             <div class="flex justify-between font-bold text-slate-700 mb-1">
                                 <span class="flex items-center gap-1.5">
                                     <span class="w-2 h-2 rounded-full bg-purple-600"></span>
-                                    State Matching Share (10%)
+                                    State Matching Share Entitlement (Rel: ₹{{ summary?.total_state_released_cr || '0.00' }} Cr)
                                 </span>
-                                <span class="font-black text-slate-900">₹{{ (parseFloat(summary?.total_sanctioned_cr || 0) * 0.1).toFixed(2) }} Cr</span>
+                                <span class="font-black text-slate-900">₹{{ summary?.total_state_share_cr || (parseFloat((summary?.total_sanctioned_cr || '0').replace(/,/g, '')) * 0.1).toFixed(2) }} Cr</span>
                             </div>
                             <div class="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                                <div class="bg-purple-600 h-full rounded-full" style="width: 10%;"></div>
+                                <div class="bg-purple-600 h-full rounded-full" style="width: 20%;"></div>
                             </div>
                         </div>
 
                         <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                            <span>Statutory MoJS FMBAP Funding Norm</span>
-                            <span class="font-semibold text-slate-700">Special Category States (90:10)</span>
+                            <span>Multi-Tier FMBAP Funding Norms</span>
+                            <span class="font-semibold text-slate-700">90:10 / 80:20 / 70:30 / 60:40 / 100:0</span>
                         </div>
                     </div>
                 </div>

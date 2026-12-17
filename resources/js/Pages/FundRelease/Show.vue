@@ -44,6 +44,7 @@ const decisionForm = useForm({
     decision: '',
     remarks: '',
     bb_recommended_amount_cr: '',
+    bb_recommended_date: '',
     approved_amount_inr: '',
     approved_amount_lakh: '',
     approved_amount_cr: '',
@@ -127,13 +128,17 @@ const openDecisionModal = (type) => {
         decisionForm.bb_recommended_amount_cr = payment_request.value?.bb_recommended_amount_cr 
             ?? payment_request.value?.requested_amount_cr 
             ?? '';
+        decisionForm.bb_recommended_date = payment_request.value?.bb_recommended_date
+            ? String(payment_request.value.bb_recommended_date).substring(0, 10)
+            : new Date().toISOString().substring(0, 10);
     }
     
     showDecisionModal.value = true;
 };
 
 const submitDecision = () => {
-    const routeName = isBB.value ? 'fund-release.bbDecision' : 'fund-release.mojsDecision';
+    const isMojsAction = decisionType.value === 'APPROVED' || (isMoJS.value && payment_request.value?.status === 'FORWARDED_TO_MOJS');
+    const routeName = isMojsAction ? 'fund-release.mojsDecision' : 'fund-release.bbDecision';
     decisionForm.post(route(routeName, payment_request.value.id), {
         forceFormData: true,
         preserveScroll: true,
@@ -278,10 +283,10 @@ const submitDecision = () => {
                                     </p>
                                 </div>
 
-                                <!-- Stage 2: BB Field Inspection -->
+                                <!-- Stage 2: BB Recommended & Field Inspection -->
                                 <div class="p-4 rounded-xl border border-indigo-100 bg-indigo-50/50">
                                     <div class="flex items-center justify-between mb-1">
-                                        <span class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">2. BB Field Inspection</span>
+                                        <span class="text-[10px] font-bold text-indigo-700 uppercase tracking-wider">2. BB Recommended</span>
                                         <span 
                                             class="text-[10px] font-semibold px-2 py-0.5 rounded"
                                             :class="bb_monitoring_report?.report?.status === 'SUBMITTED' || ['FORWARDED_TO_MOJS', 'APPROVED'].includes(payment_request.status) ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-100 text-slate-500'"
@@ -290,18 +295,25 @@ const submitDecision = () => {
                                         </span>
                                     </div>
                                     <div class="text-xl font-black text-indigo-950 font-mono">
-                                        <span v-if="bb_monitoring_report?.report?.bb_physical_progress_pct !== undefined && bb_monitoring_report?.report?.bb_physical_progress_pct !== null">
-                                            {{ bb_monitoring_report.report.bb_physical_progress_pct }}% <span class="text-xs font-sans text-indigo-700 font-semibold">Physical</span>
+                                        <span v-if="summary.bb_recommended_amount_cr !== null && summary.bb_recommended_amount_cr !== undefined">
+                                            ₹{{ summary.bb_recommended_amount_cr }} <span class="text-xs font-sans text-indigo-700 font-semibold">Cr</span>
+                                            <span class="text-xs font-sans text-slate-500 font-normal ml-1">(= ₹{{ ((parseFloat(summary.bb_recommended_amount_cr) || 0) * 100).toFixed(2) }} Lakh)</span>
                                         </span>
-                                        <span v-else-if="payment_request.bb_recommended_amount_cr">
-                                            ₹{{ payment_request.bb_recommended_amount_cr }} <span class="text-xs font-sans text-indigo-700 font-semibold">Cr</span>
+                                        <span v-else-if="bb_monitoring_report?.report?.bb_physical_progress_pct !== undefined && bb_monitoring_report?.report?.bb_physical_progress_pct !== null">
+                                            {{ bb_monitoring_report.report.bb_physical_progress_pct }}% <span class="text-xs font-sans text-indigo-700 font-semibold">Physical</span>
                                         </span>
                                         <span v-else class="text-sm font-bold text-slate-400 font-sans italic">
                                             Pending Inspection
                                         </span>
                                     </div>
-                                    <p class="text-[11px] text-slate-500 mt-1">
-                                        Verified by Brahmaputra Board field engineers
+                                    <p class="text-[11px] text-slate-600 mt-1">
+                                        <span v-if="summary.bb_recommended_date" class="font-bold text-indigo-800 mr-1.5">
+                                            📅 Date: {{ summary.bb_recommended_date.substring(0, 10) }}
+                                        </span>
+                                        <span v-if="summary.bb_physical_pct !== null && summary.bb_physical_pct !== undefined">
+                                            ({{ summary.bb_physical_pct }}% Phys. Verified)
+                                        </span>
+                                        <span v-else>Verified by Brahmaputra Board field engineers</span>
                                     </p>
                                 </div>
 
@@ -771,9 +783,12 @@ const submitDecision = () => {
                                 </span>
                             </div>
                             <div>
-                                <span class="text-slate-500 block font-semibold uppercase text-[10px]">BB Inspection Status</span>
+                                <span class="text-slate-500 block font-semibold uppercase text-[10px]">BB Recommended</span>
                                 <span class="text-base font-black text-indigo-900 font-mono">
-                                    {{ bb_monitoring_report?.report?.bb_physical_progress_pct ? bb_monitoring_report.report.bb_physical_progress_pct + '% Physical' : (payment_request.bb_recommended_amount_cr ? '₹' + payment_request.bb_recommended_amount_cr + ' Cr' : 'Inspected & Forwarded') }}
+                                    {{ summary.bb_recommended_amount_cr ? '₹' + summary.bb_recommended_amount_cr + ' Cr' : (bb_monitoring_report?.report?.bb_physical_progress_pct ? bb_monitoring_report.report.bb_physical_progress_pct + '% Physical' : 'Inspected & Forwarded') }}
+                                </span>
+                                <span v-if="summary.bb_recommended_date" class="text-[10px] text-indigo-700 font-semibold block">
+                                    Date: {{ summary.bb_recommended_date.substring(0, 10) }}
                                 </span>
                             </div>
                         </div>

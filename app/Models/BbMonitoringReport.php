@@ -19,6 +19,7 @@ class BbMonitoringReport extends Model
         'bb_financial_progress_pct',
         'bb_financial_progress_description',
         'bb_recommended_amount_cr',
+        'bb_recommended_date',
         'bb_recommendation_justification',
         'bb_report_doc_path',
         'geo_tagged_files',
@@ -32,6 +33,7 @@ class BbMonitoringReport extends Model
         return [
             'geo_tagged_files'            => 'array',
             'inspection_date'             => 'date',
+            'bb_recommended_date'         => 'date',
             'submitted_at'                => 'datetime',
             'bb_physical_progress_pct'    => 'decimal:2',
             'bb_financial_progress_pct'   => 'decimal:2',

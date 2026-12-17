@@ -4,6 +4,7 @@ import { Head, router, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import GeoTaggedGallery from '@/Components/GeoTaggedGallery.vue';
+import AmountInWords from '@/Components/AmountInWords.vue';
 
 const page = usePage();
 
@@ -35,20 +36,30 @@ const form = ref({
     bb_physical_progress_description: '',
     bb_financial_progress_pct: '',
     bb_financial_progress_description: '',
+    bb_recommended_amount_cr: '',
+    bb_recommended_date: '',
+    bb_recommendation_justification: '',
     bb_report_doc: null,
 });
 
 onMounted(() => {
+    const today = new Date().toISOString().substring(0, 10);
     if (props.report) {
         form.value = {
-            inspection_date: props.report.inspection_date || '',
+            inspection_date: props.report.inspection_date ? String(props.report.inspection_date).substring(0, 10) : '',
             site_description: props.report.site_description || '',
             bb_physical_progress_pct: props.report.bb_physical_progress_pct || '',
             bb_physical_progress_description: props.report.bb_physical_progress_description || '',
             bb_financial_progress_pct: props.report.bb_financial_progress_pct || '',
             bb_financial_progress_description: props.report.bb_financial_progress_description || '',
+            bb_recommended_amount_cr: props.report.bb_recommended_amount_cr ?? props.paymentRequest?.bb_recommended_amount_cr ?? props.paymentRequest?.requested_amount_cr ?? '',
+            bb_recommended_date: props.report.bb_recommended_date ? String(props.report.bb_recommended_date).substring(0, 10) : (props.paymentRequest?.bb_recommended_date ? String(props.paymentRequest.bb_recommended_date).substring(0, 10) : today),
+            bb_recommendation_justification: props.report.bb_recommendation_justification || '',
             bb_report_doc: null,
         };
+    } else {
+        form.value.bb_recommended_amount_cr = props.paymentRequest?.bb_recommended_amount_cr ?? props.paymentRequest?.requested_amount_cr ?? '';
+        form.value.bb_recommended_date = props.paymentRequest?.bb_recommended_date ? String(props.paymentRequest.bb_recommended_date).substring(0, 10) : today;
     }
 });
 
@@ -459,12 +470,60 @@ const isSubmitted = computed(() => ['FORWARDED_TO_MOJS', 'APPROVED', 'REJECTED']
                             </div>
                         </div>
 
-                        <!-- Section 4: Decision & Official Remarks -->
-                        <div>
-                            <h4 class="text-base font-bold text-indigo-900 border-b border-indigo-100 pb-2 mb-4">4. BB Decision &amp; Forwarding Remarks</h4>
+                        <!-- Section 4: BB Recommendation & Forwarding Decision -->
+                        <div class="bg-indigo-50/50 border border-indigo-200 rounded-xl p-6 space-y-5">
+                            <div class="flex items-center justify-between border-b border-indigo-200 pb-2">
+                                <h4 class="text-base font-bold text-indigo-950">4. BB Recommendation &amp; Forwarding Remarks</h4>
+                                <span class="text-xs font-bold text-indigo-800 bg-white px-2.5 py-1 rounded border border-indigo-200 font-mono">
+                                    State Proposal: ₹{{ paymentRequest.requested_amount_cr || '0.00' }} Cr
+                                </span>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div>
+                                    <label class="block text-sm font-bold text-indigo-950 mb-1">
+                                        BB Recommended Amount (₹ Cr) <span class="text-red-500">*</span>
+                                    </label>
+                                    <div class="relative">
+                                        <input
+                                            type="number"
+                                            step="0.01"
+                                            min="0"
+                                            v-model="form.bb_recommended_amount_cr"
+                                            placeholder="e.g. 12.50"
+                                            class="w-full rounded-lg border-indigo-300 pr-24 font-mono font-bold text-indigo-950"
+                                            required
+                                        >
+                                        <span class="absolute inset-y-0 right-3 flex items-center text-xs font-bold text-indigo-700 pointer-events-none">
+                                            = ₹{{ ((parseFloat(form.bb_recommended_amount_cr) || 0) * 100).toFixed(2) }} L
+                                        </span>
+                                    </div>
+                                    <AmountInWords :amount="form.bb_recommended_amount_cr ? parseFloat(form.bb_recommended_amount_cr) * 10000000 : 0" label="Recommended" />
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-bold text-indigo-950 mb-1">
+                                        BB Recommendation Date <span class="text-red-500">*</span>
+                                    </label>
+                                    <input
+                                        type="date"
+                                        v-model="form.bb_recommended_date"
+                                        class="w-full rounded-lg border-indigo-300 font-medium text-slate-900"
+                                        required
+                                    >
+                                    <p class="text-[11px] text-indigo-700 mt-1">
+                                        Official date when Brahmaputra Board recommended this release proposal.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold text-gray-700 mb-1">Recommendation Justification</label>
+                                <textarea v-model="form.bb_recommendation_justification" rows="2" placeholder="Explain site-verified basis for recommended amount (or deduction vs State proposal)..." class="w-full rounded-md border-gray-300 text-sm bg-white"></textarea>
+                            </div>
+
                             <div>
                                 <label class="block text-sm font-semibold text-gray-700 mb-1">Remarks / Reason for Decision <span class="text-xs font-normal text-gray-500">(Will be visible to State and MoJS)</span></label>
-                                <textarea v-model="bbRemarks" rows="3" placeholder="Enter inspection summary, reasons for sending back for correction, or rejection remarks..." class="w-full rounded-md border-gray-300 text-sm"></textarea>
+                                <textarea v-model="bbRemarks" rows="3" placeholder="Enter inspection summary, reasons for sending back for correction, or rejection remarks..." class="w-full rounded-md border-gray-300 text-sm bg-white"></textarea>
                             </div>
                         </div>
 

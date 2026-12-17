@@ -16,10 +16,14 @@ const form = useForm({
     scheme_name: '',
     river_basin: 'Brahmaputra',
     district: '',
+    division: '',
     state: 'Assam',
+    plan_period: 'Beyond XII Plan',
     sanctioned_amount_cr: '',
+    executed_amount_cr: '',
     central_share_pct: 90,
     state_share_pct: 10,
+    state_share_released_cr: '',
     project_type: 'Flood Management',
     physical_status: 'Completed',
     physical_progress_pct: 100,
@@ -39,10 +43,14 @@ const openEditModal = (scheme) => {
     form.scheme_name = scheme.scheme_name;
     form.river_basin = scheme.river_basin;
     form.district = scheme.district;
+    form.division = scheme.division || '';
     form.state = scheme.state;
+    form.plan_period = scheme.plan_period || 'XI Plan';
     form.sanctioned_amount_cr = scheme.sanctioned_amount_cr;
+    form.executed_amount_cr = scheme.executed_amount_cr ?? '';
     form.central_share_pct = scheme.central_share_pct;
     form.state_share_pct = scheme.state_share_pct;
+    form.state_share_released_cr = scheme.state_share_released_cr ?? '';
     form.project_type = scheme.project_type;
     form.physical_status = scheme.physical_status || 'Completed';
     form.physical_progress_pct = scheme.physical_progress_pct || 100;
@@ -152,11 +160,28 @@ const deleteScheme = (id) => {
                         
                         <div>
                             <label class="block text-sm font-semibold text-gray-700 mb-1">State</label>
-                            <input type="text" v-model="form.state" class="w-full rounded border-gray-300">
+                            <select v-model="form.state" class="w-full rounded border-gray-300" required>
+                                <option value="Arunachal Pradesh">Arunachal Pradesh</option>
+                                <option value="Assam">Assam</option>
+                                <option value="Manipur">Manipur</option>
+                                <option value="Meghalaya">Meghalaya</option>
+                                <option value="Mizoram">Mizoram</option>
+                                <option value="Nagaland">Nagaland</option>
+                                <option value="Sikkim">Sikkim</option>
+                                <option value="Tripura">Tripura</option>
+                                <option value="West Bengal">West Bengal</option>
+                            </select>
                         </div>
                         <div>
-                            <label class="block text-sm font-semibold text-gray-700 mb-1">District</label>
-                            <input type="text" v-model="form.district" class="w-full rounded border-gray-300">
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">District / Plan Period</label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <input type="text" v-model="form.district" class="w-full rounded border-gray-300" placeholder="District">
+                                <select v-model="form.plan_period" class="w-full rounded border-gray-300">
+                                    <option value="XI Plan">XI Plan</option>
+                                    <option value="XII Plan">XII Plan</option>
+                                    <option value="Beyond XII Plan">Beyond XII Plan</option>
+                                </select>
+                            </div>
                         </div>
 
                         <div>
@@ -186,7 +211,11 @@ const deleteScheme = (id) => {
                             <label class="block text-sm font-semibold text-gray-700 mb-1">Sanctioned Amount (₹ Cr)</label>
                             <input type="number" step="0.01" v-model="form.sanctioned_amount_cr" class="w-full rounded border-gray-300" required>
                         </div>
-                        <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block text-sm font-semibold text-gray-700 mb-1">Executed Amount (₹ Cr)</label>
+                            <input type="number" step="0.01" v-model="form.executed_amount_cr" class="w-full rounded border-gray-300">
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 col-span-2">
                             <div>
                                 <label class="block text-xs font-semibold text-gray-700 mb-1">Central %</label>
                                 <input type="number" v-model="form.central_share_pct" class="w-full rounded border-gray-300">
@@ -194,6 +223,10 @@ const deleteScheme = (id) => {
                             <div>
                                 <label class="block text-xs font-semibold text-gray-700 mb-1">State %</label>
                                 <input type="number" v-model="form.state_share_pct" class="w-full rounded border-gray-300">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1">S. Share Released (Cr)</label>
+                                <input type="number" step="0.01" v-model="form.state_share_released_cr" class="w-full rounded border-gray-300">
                             </div>
                         </div>
 

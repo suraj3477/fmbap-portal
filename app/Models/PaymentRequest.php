@@ -17,6 +17,7 @@ class PaymentRequest extends Model
         // Step 2
         'requested_amount_cr',
         'bb_recommended_amount_cr',
+        'bb_recommended_date',
         'approved_amount_cr',
         'deduction_amount_cr',
         'curtailment_reason',
@@ -57,6 +58,7 @@ class PaymentRequest extends Model
             'submitted_at'             => 'datetime',
             'forwarded_to_mojs_at'     => 'datetime',
             'approved_at'              => 'datetime',
+            'bb_recommended_date'      => 'date',
             'sanction_order_date'      => 'date',
             'requested_amount_cr'      => 'decimal:2',
             'bb_recommended_amount_cr' => 'decimal:2',
@@ -117,6 +119,7 @@ class PaymentRequest extends Model
             'status_at_revision'             => $this->status,
             'requested_amount_cr'            => $this->requested_amount_cr,
             'bb_recommended_amount_cr'       => $this->bb_recommended_amount_cr,
+            'bb_recommended_date'            => $this->bb_recommended_date,
             'approved_amount_cr'             => $this->approved_amount_cr,
             'deduction_amount_cr'            => $this->deduction_amount_cr,
             'curtailment_reason'             => $this->curtailment_reason,

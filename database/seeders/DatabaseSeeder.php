@@ -56,6 +56,62 @@ class DatabaseSeeder extends Seeder
                 'password'    => $defaultPassword,
                 'is_approved' => true,
             ],
+            [
+                'name'        => 'Arunachal Pradesh WRD',
+                'email'       => 'arunachal@gov.in',
+                'role'        => 'state_official',
+                'state'       => 'Arunachal Pradesh',
+                'password'    => $defaultPassword,
+                'is_approved' => true,
+            ],
+            [
+                'name'        => 'Manipur Water Resources',
+                'email'       => 'manipur@gov.in',
+                'role'        => 'state_official',
+                'state'       => 'Manipur',
+                'password'    => $defaultPassword,
+                'is_approved' => true,
+            ],
+            [
+                'name'        => 'Mizoram PWD / IWRD',
+                'email'       => 'mizoram@gov.in',
+                'role'        => 'state_official',
+                'state'       => 'Mizoram',
+                'password'    => $defaultPassword,
+                'is_approved' => true,
+            ],
+            [
+                'name'        => 'Nagaland Water Resources',
+                'email'       => 'nagaland@gov.in',
+                'role'        => 'state_official',
+                'state'       => 'Nagaland',
+                'password'    => $defaultPassword,
+                'is_approved' => true,
+            ],
+            [
+                'name'        => 'Sikkim Water Resources',
+                'email'       => 'sikkim@gov.in',
+                'role'        => 'state_official',
+                'state'       => 'Sikkim',
+                'password'    => $defaultPassword,
+                'is_approved' => true,
+            ],
+            [
+                'name'        => 'Tripura PWD (WR)',
+                'email'       => 'tripura@gov.in',
+                'role'        => 'state_official',
+                'state'       => 'Tripura',
+                'password'    => $defaultPassword,
+                'is_approved' => true,
+            ],
+            [
+                'name'        => 'West Bengal Irrigation & Waterways',
+                'email'       => 'westbengal@gov.in',
+                'role'        => 'state_official',
+                'state'       => 'West Bengal',
+                'password'    => $defaultPassword,
+                'is_approved' => true,
+            ],
         ];
 
         foreach ($users as $u) {
@@ -63,7 +119,7 @@ class DatabaseSeeder extends Seeder
         }
 
         $this->call([
-            SchemeSeeder::class,
+            BbReportingOfficerSeeder::class,
         ]);
     }
 }

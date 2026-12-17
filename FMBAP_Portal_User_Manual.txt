@@ -1,0 +1,453 @@
+================================================================================
+FMBAP DIGITAL MONITORING PORTAL - USER MANUAL & STANDARD OPERATING PROCEDURE
+Flood Management & Border Areas Programme (FMBAP)
+Implementing Authority: Brahmaputra Board, Ministry of Jal Shakti, Govt. of India
+================================================================================
+
+Document Version : 1.0 (December 2026)
+Portal URL       : https://103.162.247.169
+Supported Access : Desktop & Mobile Browsers (Chrome, Edge, Firefox, Safari)
+
+Note on Browser SSL Notice (UAT):
+During UAT prior to NIC gov.in domain/CA SSL binding, accessing the raw IP
+(https://103.162.247.169) shows a self-signed certificate warning. Click
+"Advanced -> Proceed" to open the portal login page.
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS
+--------------------------------------------------------------------------------
+1. System Overview & Role-Based Access Matrix
+2. Registration, Sign-In, Password Reset & Profile Settings
+3. Executive Dashboard & Interactive GIS River Basin Map
+4. Schemes Catalogue & Excel / Manual Ingestion
+5. Fund Release Claims (4-Step Wizard) & Form GFR 12-A Generator
+6. Brahmaputra Board (BB) Site Monitoring & Inspection Queue
+7. Routine Monthly Physical & Financial Progress Reports
+8. Executive MIS Analytics & Pending-at-Whom Tracking
+9. Super Admin Console: User Approval & Scheme Administration
+10. Quick Reference: File Limits, Workflow Statuses & Troubleshooting
+
+
+================================================================================
+1. SYSTEM OVERVIEW & ROLE-BASED ACCESS MATRIX
+================================================================================
+
+The FMBAP Digital Monitoring Portal connects State Water Resources Departments
+(WRD), Brahmaputra Board (BB), and the Ministry of Jal Shakti (MoJS) on a single
+workflow platform covering Scheme Registry, Fund Release Requisitions, Statutory
+Form GFR 12-A Generation, BB Field Inspections, Monthly Physical/Financial
+Progress Reports, and Executive MIS Pendency Tracking.
+
+1.1 Top Navigation Bar Modules
+------------------------------
+  [Tab Name]                                [URL Path]            [Access Scope]
+  Dashboard & GIS Map                       /dashboard            All Approved Users
+  Schemes Catalogue                         /schemes              All Approved Users
+  Fund Release Claims                       /fund-release         All Approved Users
+  Physical & Financial Progress [Monthly]   /progress-reports     All Approved Users
+  BB Site Monitoring                        /monitoring-requests  BB, MoJS (View), Super Admin
+  Executive MIS & Analytics                 /analytics            BB, MoJS, Super Admin ONLY
+  Manage Users                              /admin/users          Super Admin ONLY
+
+1.2 Departmental Role Permissions
+---------------------------------
+  Role Name in Portal                 Data Scope    Core Permissions
+  ------------------------------------------------------------------------------
+  State Official (WRD)                Own State     Add/import state schemes; initiate
+  (e.g., "State Official (Assam)")                  & edit fund claims & GFR 12-A; submit
+                                                    & amend monthly progress reports.
+                                                    (Blocked 403 on BB Monitoring & MIS)
+
+  Brahmaputra Board Official (BB)     All States    Add/import schemes; conduct site
+                                                    monitoring inspections, upload geo-
+                                                    tagged media & forward/return claims;
+                                                    review monthly progress reports;
+                                                    full access to Executive MIS.
+
+  Ministry of Jal Shakti (MoJS)       All States    View schemes, claims & monitoring
+                                                    queue; approve/curtail/return/reject
+                                                    fund releases & enter central
+                                                    sanction details; review monthly
+                                                    progress; full access to Executive MIS.
+
+  Super Admin (HQ)                    All States    Full access across all portal modules,
+                                                    plus Manage Users (/admin/users) and
+                                                    Admin Schemes (/admin/schemes).
+
+
+================================================================================
+2. REGISTRATION, SIGN-IN, PASSWORD RESET & PROFILE SETTINGS
+================================================================================
+
+2.1 Officer Sign-In (/login)
+----------------------------
+  1. Open https://103.162.247.169 in your browser.
+  2. Enter your Official Email / Username (@gov.in, @nic.in, or
+     @brahmaputraboard.gov.in) and Password (use the eye icon to check input).
+  3. [UAT Test Helper Only]: Click "Quick Role Autofill (Test Accounts)" below
+     Sign In to autofill test credentials:
+       - Super Admin    : admin@brahmaputraboard.gov.in
+       - BB Official    : brahmaputraboard@gov.in
+       - State (Assam)  : assam@gov.in
+       - Ministry MoJS  : mojs@gov.in
+  4. Optionally check "Keep me signed in on this workstation".
+  5. Click "Sign In / प्रवेश करें".
+
+2.2 New Officer Registration (/register)
+----------------------------------------
+  1. On the Sign-In page, click "Register New Officer Account ->".
+  2. Complete the registration form:
+       - Full Name
+       - Official Email Address
+       - Role (state_official, board_official, or mojs_official)
+       - State (required for State Officials; supports 8 North-Eastern States
+         plus West Bengal)
+       - Password & Confirm Password
+  3. Click "Register Account / पंजीकरण करें".
+
+  IMPORTANT - MANDATORY APPROVAL GATE:
+  Newly registered accounts cannot access the dashboard immediately. If you try
+  to sign in before Super Admin approval, the portal logs you out and shows:
+  "Your account is pending Super Admin approval."
+
+2.3 Password Reset & Officer Profile (/forgot-password & /profile)
+------------------------------------------------------------------
+  - Forgot Password: Click "Forgot Password?" on /login to submit your email
+    and receive a password reset link.
+  - Profile Widget (Top-Right Header): Click your name pill to open:
+      * Officer Profile Settings (/profile): Update name/email, update password,
+        or delete user account.
+      * Manage Users & Permissions (Super Admin only).
+      * Log Out (प्रस्थान).
+
+
+================================================================================
+3. EXECUTIVE DASHBOARD & INTERACTIVE GIS RIVER BASIN MAP (/dashboard)
+================================================================================
+
+3.1 Dashboard Alerts & Portfolio KPIs
+-------------------------------------
+  - Correction Alert Banner (State Users): Appears at the top whenever one or
+    more state claims are in NEEDS_CORRECTION status for quick rectification.
+  - Top 4 KPI Cards:
+      1. Total Sanctioned Outlay (Rs. Cr across schemes)
+      2. Central Assistance Released (Rs. Cr from approved releases)
+      3. Execution Portfolio (active ongoing vs total schemes)
+      4. Physical Progress Avg. (%)
+  - Bottom Summary Cards:
+      * Scheme Implementation Progress Ratio
+      * Statutory Funding Pattern Split
+
+3.2 Project Locations & River Basin Map
+---------------------------------------
+  - Marker Color Coding:
+      * Green : >75% completion
+      * Amber : 40% to 75% completion
+      * Blue  : <40% completion
+    (Click "How to Read" in the map header anytime for the legend.)
+  - Map Tile Views: Switch between "River Basin" (Esri Topo), "Satellite"
+    (Esri Imagery), and "Roads" (OSM).
+  - Map Controls: Toggle "Full Map" / "Split Explorer", or click "Reset" to
+    re-center the map.
+  - Filters & Project Panel: Filter pins by River Basin chips, State, Status,
+    or search bar. Clicking a card in the right-hand "Project List & Locations"
+    panel flies the map to that site's marker and opens its scheme popup with
+    quick action links.
+
+
+================================================================================
+4. SCHEMES CATALOGUE & EXCEL / MANUAL INGESTION (/schemes)
+================================================================================
+
+4.1 Searching, Filtering & Viewing Scheme Details
+-------------------------------------------------
+  - Use Search, State dropdown, Financial Year (FY) dropdown, or status pills
+    ("All", "Pending at BB", "Pending at MoJS", "Ongoing", "Done").
+  - Click "Details" on any row to expand the inline scheme drawer displaying:
+      * Division / District & River Basin
+      * Total Outlay, Central & State Share Entitlements, Funds Released, Balance
+      * MoJS Sanction Order PDF link
+      * BB Verified Progress badge
+      * Complete Claim & Release History with Initiate / Resume buttons
+  - Click "Export CSV" to download:
+    FMBAP_Scheme_Master_Catalogue_YYYY-MM-DD.csv
+
+4.2 Adding Schemes (State Officials, BB Officials, Super Admin)
+---------------------------------------------------------------
+  - Click "Template (.xlsx)" in the header to download:
+    FMBAP_Scheme_Master_Template.xlsx
+  - Click "+ Add Scheme / Import" to open the ingestion modal with two modes:
+
+    Mode A - Excel Batch Ingestion (.xlsx / .xls / .csv, max 20 MB):
+      1. Prepare rows using FMBAP_Scheme_Master_Template.xlsx.
+      2. Upload the file in the Excel Batch Ingestion tab, verify the parsed
+         row preview, and submit to import. Existing scheme codes update cleanly
+         without creating duplicate entries.
+
+    Mode B - Manual Scheme Entry:
+      1. Enter Scheme Code or click "Next Free Code" (auto-generates next state
+         prefix code such as AS-19).
+      2. Select State (auto-locked for State users), Scheme Title, District /
+         Division, River Basin, Estimated Cost in Rs. Lakh (auto-converts to Rs. Cr),
+         Physical Progress (%), and Execution Status, then save.
+
+
+================================================================================
+5. FUND RELEASE CLAIMS & FORM GFR 12-A (/fund-release)
+================================================================================
+
+5.1 Claims Directory & Single Active Claim Rule
+-----------------------------------------------
+  - View all requisitions filtered by Search, State, Basin, FY, and status
+    pills (All, Approved, Review, Correction), and export via "Export CSV"
+    (FMBAP_Fund_Claims_YYYY-MM-DD.csv).
+  - SINGLE ACTIVE CLAIM RULE:
+    A scheme can have only ONE active claim in progress at a time (Draft,
+    Submitted to BB, BB Monitoring Pending, Forwarded to MoJS, or Needs
+    Correction). The next instalment unlocks only after the active claim is
+    APPROVED or REJECTED.
+
+5.2 Creating a Claim via the 4-Step Wizard (/fund-release/create)
+-----------------------------------------------------------------
+  Click "+ Initiate Fund Claim" (or Initiate from Schemes Catalogue):
+
+  Step 1 - Scheme Details:
+    Select the target scheme card. Schemes with an active pending claim are
+    flagged and blocked from duplicate submission. Click "Save & Continue ->".
+
+  Step 2 - Financial Request:
+    * Verify Estimated Cost, Executed Amount, and Statutory Funding Pattern
+      (supported ratios: 90/10, 80/20, 70/30, 60/40, 50/50, 100/0).
+    * Inspect the embedded MoJS Sanction Ledger Card.
+    * Enter Requested Central Assistance in Rs. Rupees (the portal calculates
+      Crore/Lakh equivalents and warns against overclaiming), choose Instalment
+      Number (1 to 4), enter SNA Bank / PFMS Account Details & Justification,
+      and optionally upload the State Sanction Order PDF (max 200 MB).
+
+  Step 3 - Progress Metrics:
+    * If a Monthly Progress Report exists for the scheme, Physical (%) and
+      Financial (%) metrics auto-sync with a notification banner.
+    * Review or update Cumulative Physical Completion %, Ground Works,
+      Financial Progress %, Utilization details, and Executive Narrative.
+
+  Step 4 - Supporting Docs & Automated Form GFR 12-A:
+    * Click "Auto-Generate Form GFR 12-A" to open the statutory Rule 238(1) UC
+      modal pre-filled with sanction references and balances. Verify entries,
+      then download the GFR-12A PDF or attach it directly to the claim.
+    * Upload Utilization Certificate PDF (if manually prepared, max 200 MB),
+      Expenditure Vouchers PDFs (max 200 MB), and optional Detailed State
+      Progress Report PDF (max 200 MB).
+    * Click "Submit to Brahmaputra Board ->".
+
+5.3 Claim Dossier, Correction Loop & MoJS Sanction (/fund-release/{id})
+-----------------------------------------------------------------------
+  - Click "Dossier" on any claim row to open its full record:
+      * 5-Stage Workflow Progress Bar
+      * "Download PDF" -> exports FMBAP_Dossier_{code}_Instalment_{n}.pdf
+      * Revision History snapshots & full Audit Trail
+  - BB Scrutiny Actions:
+      * "Review & Fill BB Monitoring Report" (opens Section 6 form)
+      * "Send to State for Correction" or "Reject Request" (with remarks)
+  - State Return-for-Correction Loop:
+      * When marked NEEDS_CORRECTION, click "Edit & Resubmit Request" to reopen
+        the 4-step wizard, modify figures/documents, and resubmit to BB.
+  - MoJS Final Decision (once FORWARDED_TO_MOJS):
+      * "Approve & Release Payment": Enter Sanctioned Central Release in Rs.
+        Rupees (portal automatically computes any curtailment deduction vs
+        claimed amount), Central Sanction Order Number & Date, optional Central
+        Sanction Letter PDF (max 200 MB), and conditions/remarks.
+      * "Send back for Correction" or "Reject Request".
+      * Upon Approval, scheme released totals and Dashboard KPIs update
+        automatically.
+
+
+================================================================================
+6. BRAHMAPUTRA BOARD (BB) SITE MONITORING (/monitoring-requests)
+================================================================================
+
+6.1 Inspection Queue (/monitoring-requests)
+-------------------------------------------
+  - Access: BB Officials, Super Admin, and MoJS Officials (view queue only).
+    State users receive HTTP 403 Unauthorized.
+  - Filter queue by State, River Basin, FY, Search, or status tabs:
+    Needs Visit (Pending Inspection), In Draft, Verified.
+  - Click "Export Queue" to download FMBAP_Site_Monitoring_Queue_YYYY-MM-DD.csv.
+
+6.2 Completing the BB Monitoring Report
+---------------------------------------
+  Click "Inspect" (or "Resume" on a saved draft):
+  1. Review the State dossier summary, financial standing, remarks, and State
+     attachments at the top of the page.
+  2. Enter Field Inspection Date, BB Verified Physical Progress (%), BB
+     Verified Financial Progress (%), site observations, and remarks.
+  3. Upload Geo-Tagged Site Photos / Videos (JPEG, PNG, JPG, MP4; max 20 MB per
+     file) with GPS coordinates/captions, and optionally attach the BB Signed
+     Monitoring Report PDF (max 200 MB).
+  4. Either save as Draft or submit a final decision:
+       - Forward to MoJS (FORWARDED_TO_MOJS)
+       - Send to State for Correction (NEEDS_CORRECTION)
+       - Reject Request (REJECTED)
+     Final submission locks the inspection report for audit integrity.
+
+
+================================================================================
+7. ROUTINE MONTHLY PHYSICAL & FINANCIAL PROGRESS (/progress-reports)
+================================================================================
+
+7.1 Submitting Monthly Reports (State Official / Super Admin)
+-------------------------------------------------------------
+  - Rule: One Monthly Progress Report is permitted per scheme per Month/Year.
+  - Steps:
+      1. Click "+ Submit Progress Report", select Scheme (auto-populates baseline
+         and prior metrics), and pick Month and Year.
+      2. Enter cumulative Physical (%) and Financial (%) progress and populate
+         the Component Break-Up table (quantities, units, and component status).
+      3. Upload geo-tagged site media (JPG, JPEG, PNG, MP4, WEBM; max 20 MB per
+         file). Click "Auto-Detect Current GPS Coordinates" to capture browser
+         geolocation Latitude/Longitude (or enter manually).
+      4. Optionally attach a signed Monthly Progress PDF (max 200 MB) and
+         submit.
+
+7.2 Inspection, Amendment & Approval Flow
+-----------------------------------------
+  - BB Inspection (/progress-reports/{id}):
+    BB Officials inspect component tables, timeline, and media gallery, then
+    record observations (with optional inspection document in PDF/JPG/JPEG/PNG
+    up to 20 MB) to mark REVIEWED_BY_BB or return as NEEDS_CORRECTION.
+  - State Amendment:
+    If returned as NEEDS_CORRECTION, the State Officer clicks "Amend Report" to
+    revise metrics/media and resubmit.
+  - MoJS Review:
+    Transitions the report to APPROVED (updating scheme progress) or returns it
+    as NEEDS_CORRECTION.
+
+
+================================================================================
+8. EXECUTIVE MIS ANALYTICS & PENDING-AT-WHOM TRACKING (/analytics)
+================================================================================
+
+  ACCESS RESTRICTION: Available ONLY to Brahmaputra Board Officials, MoJS
+  Officials, and Super Admin. Blocked (403) for State users.
+
+8.1 Tab 1: Project Status & Pendency Master Report
+--------------------------------------------------
+  - Shows end-to-end file status, exact desk custody (Brahmaputra Board,
+    Ministry of Jal Shakti, or State WRD), pending nature (Fund Claim vs Project
+    Progress), and pending duration.
+  - One-Click Quick Filters:
+      * All Schemes          * Pending at BB        * Pending at MoJS
+      * Pending at State     * Settled / Done       * Fund Pendency
+      * Project Progress Only                       * Delayed (>30d)
+  - Aging Severity Indicators:
+      * Normal    : 0 - 15 days
+      * Moderate  : 16 - 30 days
+      * Delayed   : 31 - 60 days
+      * Critical  : > 60 days
+
+8.2 Tab 2: Authority Pendency Breakdown, 360 Drawer & Exports
+-------------------------------------------------------------
+  - Authority Pendency Breakdown: Groups pending items cleanly under BB, MoJS,
+    and State WRD, separated into Fund Claims vs Project Progress Reports.
+  - 360-Degree Inspection Drawer: Click "Inspect" on any row to view pending
+    duration, financial standing, and jump directly to the Scheme or Claim.
+  - Print & Exports:
+      * "Print" for executive review printouts
+      * "Download Report (Excel)" -> FMBAP_Project_Monitoring_Report_YYYYMMDD_HHMMSS.xlsx
+      * Dedicated MIS exports supported on backend endpoints:
+          - Parliamentary MIS Excel (FMBAP_Parliamentary_MIS_Report)
+          - Ticket Status Tracker Excel (FMBAP_Ticket_Status_Tracker)
+          - Executive Briefing Note PDF (FMBAP_Executive_Briefing_Note)
+
+
+================================================================================
+9. SUPER ADMIN CONSOLE (/admin/users & /admin/schemes)
+================================================================================
+
+  ACCESS RESTRICTION: Accessible ONLY to Super Admin (HQ). Blocked (403) for all
+  other roles.
+
+9.1 Manage Users (/admin/users)
+-------------------------------
+  - Review summary counts (Total Registered, Approved Access, Pending Review,
+    Role Breakdown) and filter by Role, State, or Status.
+  - Click "Approve User" to activate newly registered officer accounts, or
+    "Revoke Access" to disable access.
+  - Use the per-row Role dropdown to reassign an officer's role. Safeguards
+    prevent a Super Admin from revoking their own approval or demoting their
+    own role.
+  - Click "Export Users" to download FMBAP_User_Directory_YYYY-MM-DD.csv.
+
+9.2 Scheme Administration (/admin/schemes)
+------------------------------------------
+  - Create and maintain master scheme metadata, baselines, cost-sharing ratios,
+    and active status records across all participating states.
+
+
+================================================================================
+10. QUICK REFERENCE: FILE LIMITS, WORKFLOW STATUSES & TROUBLESHOOTING
+================================================================================
+
+10.1 Supported File Formats & Upload Size Limits
+------------------------------------------------
+  Module / Document Type                         Formats                Max Size
+  ------------------------------------------------------------------------------
+  Fund Release: State Sanction Order PDF         PDF                    200 MB
+  Fund Release: UC (GFR 12-A) PDF                PDF                    200 MB
+  Fund Release: Expenditure Vouchers PDF         PDF                    200 MB/file
+  Fund Release: Detailed State Progress PDF      PDF                    200 MB
+  Fund Release: MoJS Central Sanction PDF        PDF                    200 MB
+  BB Monitoring: Official BB Report PDF          PDF                    200 MB
+  BB Monitoring: Geo-Tagged Photos / Videos      JPEG, PNG, JPG, MP4    20 MB/file
+  Monthly Progress: Signed Progress Report PDF   PDF                    200 MB
+  Monthly Progress: Site Photos / Videos         JPG, JPEG, PNG,        20 MB/file
+                                                 MP4, WEBM
+  Monthly Progress: BB Inspection Document       PDF, JPG, JPEG, PNG    20 MB
+  Schemes Catalogue: Bulk Master Import          XLSX, XLS, CSV         20 MB
+
+10.2 Workflow Status Glossary
+-----------------------------
+  Module               Status Code                  Meaning & Next Action Owner
+  ------------------------------------------------------------------------------
+  Fund Release Claim   DRAFT                        Saved in wizard; with State WRD
+  Fund Release Claim   SUBMITTED_TO_BB              Submitted; awaiting BB scrutiny
+  Fund Release Claim   BB_MONITORING_PENDING        Assigned for BB site inspection
+  Fund Release Claim   FORWARDED_TO_MOJS            BB verified; awaiting MoJS sanction
+  Fund Release Claim   NEEDS_CORRECTION             Returned to State WRD for revision
+  Fund Release Claim   APPROVED                     MoJS sanctioned; next claim unlocked
+  Fund Release Claim   REJECTED                     Claim closed/rejected; next unlocked
+  Monthly Progress     SUBMITTED                    Submitted by State; awaiting BB
+  Monthly Progress     REVIEWED_BY_BB               BB reviewed; ready for MoJS check
+  Monthly Progress     NEEDS_CORRECTION             Returned to State for amendment
+  Monthly Progress     APPROVED                     Final MoJS approval recorded
+
+10.3 Common Troubleshooting Tips
+--------------------------------
+  1. "Your account is pending Super Admin approval."
+     -> Newly registered or revoked account. Contact Super Admin / IT Cell to
+        click "Approve User" under Manage Users (/admin/users).
+
+  2. Scheme locked in Fund Release Wizard ("Single Active Claim Rule")
+     -> Only one active claim is permitted per scheme at a time. Resume or
+        edit the existing claim (if DRAFT or NEEDS_CORRECTION) or wait until MoJS
+        approves/rejects it before initiating the next instalment.
+
+  3. HTTP 403 Unauthorized on /analytics or /monitoring-requests
+     -> Executive MIS (/analytics) is restricted to BB, MoJS, and Super Admin.
+        BB Site Monitoring is restricted to BB, MoJS (view), and Super Admin.
+
+  4. "Auto-Detect Current GPS Coordinates" fails in Monthly Progress Report
+     -> Enable Location permission for the portal in your browser site settings,
+        or type Latitude and Longitude manually.
+
+  5. Duplicate Monthly Progress Report error
+     -> Only one report per scheme per Month/Year is allowed. Locate the
+        existing entry to inspect its status (or click "Amend Report" if it is
+        in NEEDS_CORRECTION status).
+
+  6. Browser SSL warning on https://103.162.247.169
+     -> Expected while running on self-signed SSL over raw IP before NIC
+        gov.in CA certificate binding. Click Advanced -> Proceed.
+
+================================================================================
+END OF USER MANUAL - FMBAP DIGITAL MONITORING PORTAL
+================================================================================

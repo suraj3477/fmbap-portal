@@ -27,9 +27,24 @@ const boardOfficialsCount = computed(() => props.users.filter(u => u.role === 'b
 const mojsOfficialsCount = computed(() => props.users.filter(u => u.role === 'mojs_official').length);
 const superAdminsCount = computed(() => props.users.filter(u => u.role === 'super_admin').length);
 
+const officialStates = [
+    'Arunachal Pradesh',
+    'Assam',
+    'Manipur',
+    'Meghalaya',
+    'Mizoram',
+    'Nagaland',
+    'Sikkim',
+    'Tripura',
+    'West Bengal',
+];
+
 const availableStates = computed(() => {
-    const set = new Set(props.users.map(u => u.state).filter(Boolean));
-    return ['ALL', ...Array.from(set)];
+    const set = new Set([
+        ...officialStates,
+        ...props.users.map(u => u.state).filter(Boolean),
+    ]);
+    return ['ALL', ...Array.from(set).sort()];
 });
 
 // Filtered Users

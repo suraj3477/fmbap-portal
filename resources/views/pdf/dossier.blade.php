@@ -126,16 +126,22 @@
                     &mdash; {{ $paymentRequest->bb_remarks ?: 'Inspection report verified and submitted to MoJS.' }}
                 </td>
             </tr>
-            @if($paymentRequest->bb_recommended_amount_cr || ($dossier['bb_monitoring_report']['report']->bb_recommended_amount_cr ?? null))
+            @if($paymentRequest->bb_recommended_amount_cr || ($dossier['bb_monitoring_report']['report']->bb_recommended_amount_cr ?? null) || $paymentRequest->bb_recommended_date)
                 <tr>
                     <th>BB Recommended Release</th>
-                    <td colspan="3" style="color: #4338ca; font-weight: bold;">
-                        ₹{{ number_format($paymentRequest->bb_recommended_amount_cr ?? $dossier['bb_monitoring_report']['report']->bb_recommended_amount_cr, 2) }} Cr
-                        @if($paymentRequest->requested_amount_cr > ($paymentRequest->bb_recommended_amount_cr ?? $dossier['bb_monitoring_report']['report']->bb_recommended_amount_cr))
-                            <span style="color: #b45309; font-size: 8.5px; font-weight: normal; margin-left: 8px;">
-                                (Curtailed by ₹{{ number_format($paymentRequest->requested_amount_cr - ($paymentRequest->bb_recommended_amount_cr ?? $dossier['bb_monitoring_report']['report']->bb_recommended_amount_cr), 2) }} Cr based on site verification)
+                    <td style="color: #4338ca; font-weight: bold;">
+                        @php $recAmt = $paymentRequest->bb_recommended_amount_cr ?? $dossier['bb_monitoring_report']['report']->bb_recommended_amount_cr; @endphp
+                        {{ $recAmt !== null ? '₹' . number_format($recAmt, 2) . ' Cr' : 'N/A' }}
+                        @if($recAmt !== null && $paymentRequest->requested_amount_cr > $recAmt)
+                            <span style="color: #b45309; font-size: 8.5px; font-weight: normal; margin-left: 6px;">
+                                (Curtailed by ₹{{ number_format($paymentRequest->requested_amount_cr - $recAmt, 2) }} Cr)
                             </span>
                         @endif
+                    </td>
+                    <th>BB Recommended Date</th>
+                    <td>
+                        @php $recDate = $paymentRequest->bb_recommended_date ?? $dossier['bb_monitoring_report']['report']->bb_recommended_date ?? null; @endphp
+                        {{ $recDate ? \Carbon\Carbon::parse($recDate)->format('d M Y') : 'N/A' }}
                     </td>
                 </tr>
             @endif

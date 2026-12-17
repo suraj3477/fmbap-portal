@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\FmbapStatePlanSummary;
 use App\Models\Scheme;
 use App\Services\SchemeExcelService;
 use Illuminate\Http\Request;
@@ -31,81 +32,17 @@ class SchemeController extends Controller
         ])->orderByDesc('id')->get();
 
         $totalReleasedCr = 0.0;
+        $totalStateReleasedCr = 0.0;
+        $totalExecutedCr = 0.0;
         $totalCurtailedCr = 0.0;
 
         foreach ($schemes as $scheme) {
-            if ($scheme->fmbapProject && !empty($scheme->fmbapProject->funding_pattern)) {
-                $parts = explode('/', $scheme->fmbapProject->funding_pattern);
-                if (count($parts) === 2 && is_numeric($parts[0]) && is_numeric($parts[1])) {
-                    $cPct = (int) $parts[0];
-                    $sPct = (int) $parts[1];
-                    if ($scheme->central_share_pct != $cPct || $scheme->state_share_pct != $sPct) {
-                        $scheme->update([
-                            'central_share_pct' => $cPct,
-                            'state_share_pct'   => $sPct,
-                        ]);
-                    }
-                    $scheme->central_share_pct = $cPct;
-                    $scheme->state_share_pct = $sPct;
-                }
-            }
+            $scheme->enrichFinancialMetrics();
 
-            $centralSharePct = (float) ($scheme->central_share_pct ?? 90);
-            $stateSharePct = (float) ($scheme->state_share_pct ?? 10);
-            $sanctionedCr = (float) ($scheme->sanctioned_amount_cr ?? 0);
-            $centralEntitlementCr = round($sanctionedCr * ($centralSharePct / 100), 2);
-            $scheme->central_share_entitlement_cr = $centralEntitlementCr;
-
-            $approvedPrs = $scheme->paymentRequests ? $scheme->paymentRequests->where('status', 'APPROVED') : collect();
-            $approvedClaimsSum = round($approvedPrs->sum(function ($pr) {
-                return (float) ($pr->approved_amount_cr ?? $pr->requested_amount_cr ?? 0);
-            }), 2);
-            $curtailedSum = round($approvedPrs->sum(function ($pr) {
-                return (float) ($pr->deduction_amount_cr ?? 0);
-            }), 2);
-
-            $fmbapReleased = (float) ($scheme->fmbapProject?->released_central_share_cr ?? 0);
-            $utilisedCs = !empty($scheme->fund_utilised_cs_lakh) ? round(((float) $scheme->fund_utilised_cs_lakh) / 100, 2) : 0;
-            $cumReleased = max($approvedClaimsSum, $fmbapReleased, $utilisedCs);
-
-            $releasedDisplay = $approvedClaimsSum > 0 ? $approvedClaimsSum : $cumReleased;
-            $balanceCr = max(0, round($centralEntitlementCr - $cumReleased, 2));
-
-            $scheme->approved_claims_release_cr = $approvedClaimsSum;
-            $scheme->curtailed_amount_cr        = $curtailedSum;
-            $scheme->released_central_share_cr  = $releasedDisplay;
-            $scheme->cumulative_released_cr     = $cumReleased;
-            $scheme->balance_central_share_cr   = $balanceCr;
-
-            // Curtailment reason and sanction order details
-            $curtailedPr = $approvedPrs->where('deduction_amount_cr', '>', 0)->first();
-            $scheme->latest_curtailment_reason = $curtailedPr?->curtailment_reason;
-
-            $latestSanctionedPr = $approvedPrs->whereNotNull('sanction_order_no')->first();
-            $scheme->latest_sanction_order_no = $latestSanctionedPr?->sanction_order_no;
-            $scheme->latest_sanction_order_date = $latestSanctionedPr?->sanction_order_date;
-            $scheme->latest_sanction_order_doc_path = $latestSanctionedPr?->sanction_order_doc_path;
-
-            // Single active claim check: check if there is an unfulfilled claim in progress
-            $allPrs = $scheme->paymentRequests ?: collect();
-            $activeClaim = $allPrs->first(function ($pr) {
-                return !in_array($pr->status, ['APPROVED', 'REJECTED']);
-            });
-            $scheme->has_active_claim = (bool) $activeClaim;
-            $scheme->active_claim = $activeClaim ? [
-                'id'                  => $activeClaim->id,
-                'instalment_number'   => $activeClaim->instalment_number,
-                'status'              => $activeClaim->status,
-                'status_label'        => ucwords(strtolower(str_replace('_', ' ', $activeClaim->status))),
-                'requested_amount_cr' => (float) $activeClaim->requested_amount_cr,
-                'submitted_at'        => $activeClaim->submitted_at ? \Carbon\Carbon::parse($activeClaim->submitted_at)->format('d M Y') : null,
-            ] : null;
-
-            $maxInstalment = $approvedPrs->max('instalment_number');
-            $scheme->next_suggested_instalment = $maxInstalment ? ($maxInstalment + 1) : 1;
-
-            $totalReleasedCr += $releasedDisplay;
-            $totalCurtailedCr += $curtailedSum;
+            $totalReleasedCr      += (float) ($scheme->released_central_share_cr ?? 0);
+            $totalStateReleasedCr += (float) ($scheme->released_state_share_cr ?? 0);
+            $totalExecutedCr      += (float) ($scheme->executed_amount_cr ?? 0);
+            $totalCurtailedCr     += (float) ($scheme->curtailed_amount_cr ?? 0);
         }
 
         $statsQuery = Scheme::forUser($user);
@@ -114,16 +51,27 @@ class SchemeController extends Controller
         $totalCount      = (clone $statsQuery)->count();
         $avgProgress     = $totalCount > 0 ? round((clone $statsQuery)->avg('physical_progress_pct'), 1) : 0;
 
+        $planSummaryQuery = FmbapStatePlanSummary::orderBy('sl_no');
+        if ($user && $user->isState() && !empty($user->state)) {
+            $planSummaryQuery->where('state', $user->state);
+        }
+        $statePlanSummaries = $planSummaryQuery->get();
+
         return Inertia::render('Schemes/Index', [
-            'schemes' => $schemes,
-            'stats' => [
-                'total'            => $totalCount,
-                'completed'        => $completedCount,
-                'ongoing'          => $totalCount - $completedCount,
-                'total_sanctioned' => number_format($totalSanctioned, 2),
-                'total_released'   => number_format($totalReleasedCr, 2),
-                'total_curtailed'  => number_format($totalCurtailedCr, 2),
-                'avg_progress'     => $avgProgress,
+            'schemes'            => $schemes,
+            'statePlanSummaries' => $statePlanSummaries,
+            'initialState'       => $request->query('state', 'ALL'),
+            'initialSearch'      => $request->query('search', ''),
+            'stats'              => [
+                'total'                 => $totalCount,
+                'completed'             => $completedCount,
+                'ongoing'               => $totalCount - $completedCount,
+                'total_sanctioned'      => number_format($totalSanctioned, 2),
+                'total_released'        => number_format($totalReleasedCr, 2),
+                'total_state_released'  => number_format($totalStateReleasedCr, 2),
+                'total_executed'        => number_format($totalExecutedCr, 2),
+                'total_curtailed'       => number_format($totalCurtailedCr, 2),
+                'avg_progress'          => $avgProgress,
             ],
         ]);
     }
@@ -233,6 +181,7 @@ class SchemeController extends Controller
             'plan_period'              => 'nullable|string|max:100',
             'estimated_cost_lakh'      => 'nullable|numeric|min:0',
             'sanctioned_amount_cr'     => 'nullable|numeric|min:0',
+            'executed_amount_cr'       => 'nullable|numeric|min:0',
             'fund_utilised_cs_lakh'    => 'nullable|numeric|min:0',
             'fund_utilised_ss_lakh'    => 'nullable|numeric|min:0',
             'fund_utilised_total_lakh' => 'nullable|numeric|min:0',
@@ -241,6 +190,9 @@ class SchemeController extends Controller
             'fund_req_total_lakh'      => 'nullable|numeric|min:0',
             'central_share_pct'        => 'nullable|integer|min:0|max:100',
             'state_share_pct'          => 'nullable|integer|min:0|max:100',
+            'central_share_cr'         => 'nullable|numeric|min:0',
+            'state_share_cr'           => 'nullable|numeric|min:0',
+            'state_share_released_cr'  => 'nullable|numeric|min:0',
             'physical_status'          => 'nullable|string',
             'physical_progress_pct'    => 'nullable|numeric|min:0|max:100',
         ], $messages);
@@ -266,7 +218,20 @@ class SchemeController extends Controller
         }
 
         $validated['central_share_pct'] = $validated['central_share_pct'] ?? 90;
-        $validated['state_share_pct'] = $validated['state_share_pct'] ?? 10;
+        $validated['state_share_pct'] = $validated['state_share_pct'] ?? (100 - (int) $validated['central_share_pct']);
+        $sanctionedCr = (float) ($validated['sanctioned_amount_cr'] ?? 0);
+        if (!isset($validated['central_share_cr']) && $sanctionedCr > 0) {
+            $validated['central_share_cr'] = round($sanctionedCr * ($validated['central_share_pct'] / 100), 2);
+        }
+        if (!isset($validated['state_share_cr']) && $sanctionedCr > 0) {
+            $validated['state_share_cr'] = round($sanctionedCr * ($validated['state_share_pct'] / 100), 2);
+        }
+        if (empty($validated['state_share_released_cr']) && !empty($validated['fund_utilised_ss_lakh'])) {
+            $validated['state_share_released_cr'] = round(((float) $validated['fund_utilised_ss_lakh']) / 100, 2);
+        }
+        if (empty($validated['executed_amount_cr']) && !empty($validated['fund_utilised_total_lakh'])) {
+            $validated['executed_amount_cr'] = round(((float) $validated['fund_utilised_total_lakh']) / 100, 2);
+        }
         $validated['state'] = (auth()->user()->isState() && auth()->user()->state)
             ? auth()->user()->state
             : ($validated['state'] ?? (auth()->user()->state ?? 'Assam'));

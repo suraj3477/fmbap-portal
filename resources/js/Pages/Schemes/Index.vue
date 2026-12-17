@@ -7,11 +7,15 @@ import AmountInWords from '@/Components/AmountInWords.vue';
 
 const props = defineProps({
     schemes: { type: Array, default: () => [] },
+    statePlanSummaries: { type: Array, default: () => [] },
+    initialState: { type: String, default: 'ALL' },
+    initialSearch: { type: String, default: '' },
     stats: {
         type: Object,
         default: () => ({
             total: 0, completed: 0, ongoing: 0,
-            total_sanctioned: '0.00', total_released: '0.00', total_curtailed: '0.00', avg_progress: 0,
+            total_sanctioned: '0.00', total_released: '0.00', total_state_released: '0.00',
+            total_executed: '0.00', total_curtailed: '0.00', avg_progress: 0,
         }),
     },
 });
@@ -23,15 +27,16 @@ const canSubmitDpr = computed(() =>
 );
 
 // ─── Search, Filter, Sort & Pagination ───
-const search = ref('');
-const selectedState = ref('ALL');
+const search = ref(props.initialSearch || '');
+const selectedState = ref(props.initialState || 'ALL');
 const selectedBasin = ref('ALL');
+const selectedPlan = ref('ALL');
 const selectedFY = ref('ALL');
 const statusFilter = ref('ALL');   // ALL | ONGOING | COMPLETED
 const sortBy = ref('ONGOING_FIRST'); // ONGOING_FIRST | PROGRESS_DESC | SANCTIONED_DESC | NEWEST
 const expandedSchemeId = ref(null);
 const currentPage = ref(1);
-const perPage = 10;
+const perPage = 15;
 
 // Helper to determine financial year
 const getSchemeFY = (s) => {
@@ -103,6 +108,16 @@ const totalReleasedCr = computed(() => {
     return sum.toFixed(2);
 });
 
+const totalStateReleasedCr = computed(() => {
+    const sum = props.schemes.reduce((acc, s) => acc + (parseFloat(s.released_state_share_cr) || 0), 0);
+    return sum.toFixed(2);
+});
+
+const totalExecutedCr = computed(() => {
+    const sum = props.schemes.reduce((acc, s) => acc + (parseFloat(s.executed_amount_cr) || 0), 0);
+    return sum.toFixed(2);
+});
+
 const totalCurtailedCr = computed(() => {
     const sum = props.schemes.reduce((acc, s) => acc + (parseFloat(s.curtailed_amount_cr) || 0), 0);
     return sum.toFixed(2);
@@ -115,7 +130,56 @@ const avgPhysicalProgress = computed(() => {
 });
 
 const availableStates = computed(() => {
-    const set = new Set(props.schemes.map(s => s.state).filter(Boolean));
+    const set = new Set([
+        ...props.schemes.map(s => s.state).filter(Boolean),
+        ...(props.statePlanSummaries || []).map(s => s.state).filter(Boolean),
+    ]);
+    return ['ALL', ...Array.from(set).sort()];
+});
+
+const stateQuickCards = computed(() => {
+    const list = props.statePlanSummaries || [];
+    if (list.length > 0) {
+        return list.map(summary => {
+            const stSchemes = props.schemes.filter(s => s.state === summary.state);
+            const sanctionedCr = stSchemes.reduce((acc, s) => acc + (parseFloat(s.sanctioned_amount_cr) || 0), 0);
+            const csReleasedCr = stSchemes.reduce((acc, s) => acc + (parseFloat(s.released_central_share_cr) || 0), 0);
+            const ssReleasedCr = stSchemes.reduce((acc, s) => acc + (parseFloat(s.released_state_share_cr) || 0), 0);
+            return {
+                state: summary.state,
+                count: stSchemes.length,
+                sanctionedCr: sanctionedCr.toFixed(2),
+                csReleasedCr: stSchemes.length > 0 ? csReleasedCr.toFixed(2) : parseFloat(summary.total_released_cr || 0).toFixed(2),
+                ssReleasedCr: ssReleasedCr.toFixed(2),
+                abstractReleasedCr: parseFloat(summary.total_released_cr || 0).toFixed(2),
+                hasAbstractOnly: stSchemes.length === 0,
+            };
+        });
+    }
+    return availableStates.value
+        .filter(s => s !== 'ALL')
+        .map(st => {
+            const stSchemes = props.schemes.filter(s => s.state === st);
+            return {
+                state: st,
+                count: stSchemes.length,
+                sanctionedCr: stSchemes.reduce((acc, s) => acc + (parseFloat(s.sanctioned_amount_cr) || 0), 0).toFixed(2),
+                csReleasedCr: stSchemes.reduce((acc, s) => acc + (parseFloat(s.released_central_share_cr) || 0), 0).toFixed(2),
+                ssReleasedCr: stSchemes.reduce((acc, s) => acc + (parseFloat(s.released_state_share_cr) || 0), 0).toFixed(2),
+                abstractReleasedCr: '0.00',
+                hasAbstractOnly: stSchemes.length === 0,
+            };
+        });
+});
+
+const selectedStateAbstract = computed(() => {
+    const target = user.value?.role === 'state_official' ? (user.value?.state || selectedState.value) : selectedState.value;
+    if (!target || target === 'ALL') return null;
+    return (props.statePlanSummaries || []).find(s => s.state === target) || null;
+});
+
+const availablePlans = computed(() => {
+    const set = new Set(props.schemes.map(s => s.plan_period).filter(Boolean));
     return ['ALL', ...Array.from(set)];
 });
 
@@ -172,6 +236,10 @@ const filteredSchemes = computed(() => {
             return false;
         }
 
+        if (selectedPlan.value !== 'ALL' && s.plan_period !== selectedPlan.value) {
+            return false;
+        }
+
         if (selectedFY.value !== 'ALL' && getSchemeFY(s) !== selectedFY.value) {
             return false;
         }
@@ -194,7 +262,7 @@ const paginatedSchemes = computed(() => {
     return filteredSchemes.value.slice(start, start + perPage);
 });
 
-watch([search, selectedState, selectedFY, statusFilter, sortBy], () => {
+watch([search, selectedState, selectedPlan, selectedFY, statusFilter, sortBy], () => {
     currentPage.value = 1;
 });
 
@@ -225,37 +293,64 @@ const formatDate = (dateStr) => {
     }
 };
 
+// ─── Helpers for Format ───
+const fmtCr = (val) => {
+    const n = parseFloat(val);
+    return isNaN(n) ? '0.00' : n.toFixed(2);
+};
+const fmtLakh = (crVal, explicitLakh = null) => {
+    if (explicitLakh !== null && explicitLakh !== undefined && !isNaN(parseFloat(explicitLakh))) {
+        return parseFloat(explicitLakh).toFixed(2);
+    }
+    const n = parseFloat(crVal);
+    return isNaN(n) ? '0.00' : (n * 100).toFixed(2);
+};
+
 // ─── Export CSV ───
 const exportCSV = () => {
     const headers = [
         'Scheme Code',
+        'Plan Period',
         'Project Name',
         'Division Name',
         'State',
         'River Basin',
-        'Date of Submission',
-        'Sanctioned Cost (Cr)',
-        'Central Share %',
-        'Central Released (Cr)',
-        'Curtailed Amount (Cr)',
-        'Balance Central Share (Cr)',
+        'S. Cost (Cr)',
         'Physical Progress %',
-        'Status',
+        'Executed Amount (Cr)',
+        'Funding Ratio',
+        'Central Share (Cr)',
+        'State Share (Cr)',
+        'C.S. Released (Cr)',
+        'S. Share Released (Cr)',
+        'C.S. Balance (Cr)',
+        'State Share Balance (Cr)',
+        'Funding Proposal Amount (Cr)',
+        'BB Recommended Amount (Cr)',
+        'BB Recommended Date',
+        'Physical Status',
         'Last Updated'
     ];
     const rows = filteredSchemes.value.map(s => [
         `"${s.scheme_code || ''}"`,
+        `"${s.plan_period || ''}"`,
         `"${(s.scheme_name || '').replace(/"/g, '""')}"`,
         `"${(s.division || s.district || '').replace(/"/g, '""')}"`,
         `"${s.state || ''}"`,
         `"${s.river_basin || ''}"`,
-        `"${formatDate(s.created_at || s.submitted_at)}"`,
-        `"${s.sanctioned_amount_cr || 0}"`,
-        `"${s.fmbap_project?.funding_pattern ? s.fmbap_project.funding_pattern.split('/')[0] : (s.central_share_pct || 90)}"`,
-        `"${s.released_central_share_cr || 0}"`,
-        `"${s.curtailed_amount_cr || 0}"`,
-        `"${s.balance_central_share_cr || 0}"`,
+        `"${fmtCr(s.sanctioned_amount_cr)}"`,
         `"${s.physical_progress_pct || 0}"`,
+        `"${fmtCr(s.executed_amount_cr)}"`,
+        `"${s.funding_ratio || ((s.central_share_pct || 90) + ':' + (s.state_share_pct || 10))}"`,
+        `"${fmtCr(s.central_share_entitlement_cr ?? s.central_share_cr)}"`,
+        `"${fmtCr(s.state_share_entitlement_cr ?? s.state_share_cr)}"`,
+        `"${fmtCr(s.released_central_share_cr)}"`,
+        `"${fmtCr(s.released_state_share_cr ?? s.state_share_released_cr)}"`,
+        `"${fmtCr(s.balance_central_share_cr)}"`,
+        `"${fmtCr(s.balance_state_share_cr)}"`,
+        `"${fmtCr(s.funding_proposal_amount_cr)}"`,
+        `"${s.bb_recommended_amount_cr !== null && s.bb_recommended_amount_cr !== undefined ? fmtCr(s.bb_recommended_amount_cr) : ''}"`,
+        `"${s.bb_recommended_date_label || s.bb_recommended_date || ''}"`,
         `"${s.physical_status || 'Ongoing'}"`,
         `"${formatDate(s.updated_at || s.created_at)}"`
     ]);
@@ -284,13 +379,23 @@ const manualForm = useForm({
     scheme_name: '',
     division: '',
     district: '',
-    plan_period: 'XI Plan',
+    plan_period: 'Beyond XII Plan',
     estimated_cost_lakh: '',
     sanctioned_amount_cr: '',
+    executed_amount_cr: '',
+    central_share_pct: 90,
+    state_share_pct: 10,
+    fund_utilised_cs_lakh: '',
+    fund_utilised_ss_lakh: '',
     state: user.value?.state || 'Assam',
     river_basin: 'Brahmaputra',
     physical_status: 'Ongoing',
     physical_progress_pct: 0,
+});
+
+watch(() => manualForm.central_share_pct, (val) => {
+    const num = Math.max(0, Math.min(100, parseInt(val || 0, 10)));
+    manualForm.state_share_pct = 100 - num;
 });
 
 watch(() => manualForm.estimated_cost_lakh, (val) => {
@@ -472,25 +577,25 @@ const submitManualScheme = () => {
                             ₹{{ totalSanctionedCr }} <span class="text-sm font-semibold text-slate-500">Cr</span>
                         </div>
                         <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between font-medium">
-                            <span>Central 90% : State 10% Ratio</span>
+                            <span>Multi-Tier CS:SS Ratios Supported</span>
                             <span class="text-[#0F4C9F] font-bold">{{ totalCount }} Schemes</span>
                         </div>
                     </div>
                 </div>
 
-                <!-- Central Assistance Released -->
+                <!-- Central & State Funds Released -->
                 <div class="bg-white p-4.5 rounded-xl border border-emerald-200 shadow-2xs flex flex-col justify-between relative overflow-hidden">
                     <div class="flex items-center justify-between text-slate-500 mb-2">
-                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Central Funds Released</span>
+                        <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">CS &amp; SS Released</span>
                         <span class="p-1.5 bg-emerald-50 text-emerald-700 rounded-lg">🏛️ ₹ Cr</span>
                     </div>
                     <div>
                         <div class="text-2xl sm:text-3xl font-black text-emerald-950 leading-tight">
                             ₹{{ totalReleasedCr }} <span class="text-sm font-semibold text-slate-500">Cr</span>
                         </div>
-                        <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between font-medium">
-                            <span class="text-emerald-700 font-medium">Central Disbursed Funds</span>
-                            <span class="text-slate-400 font-semibold text-[10px]">MoJS Sanctions</span>
+                        <div class="text-[11px] text-slate-600 mt-1 flex items-center justify-between font-medium">
+                            <span class="text-emerald-700 font-semibold">State Rel: ₹{{ totalStateReleasedCr }} Cr</span>
+                            <span class="text-slate-500 font-semibold text-[10px]">Exec: ₹{{ totalExecutedCr }} Cr</span>
                         </div>
                     </div>
                 </div>
@@ -546,6 +651,46 @@ const submitManualScheme = () => {
                 </div>
             </div>
 
+            <!-- ─── 1B. STATE-WISE QUICK COVERAGE & FILTER STRIP (ALL 9 STATES) ─── -->
+            <div v-if="user?.role !== 'state_official' && stateQuickCards.length > 0" class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs space-y-2.5">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                    <span class="text-[11px] font-black uppercase tracking-wider text-slate-700">
+                        State-Wise Scheme &amp; Release Coverage (Click State to Filter)
+                    </span>
+                    <span class="text-[11px] text-slate-500 font-medium">
+                        9 Jurisdictions (8 Itemized State Sheets + Meghalaya Abstract)
+                    </span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-10 gap-2 text-xs">
+                    <button
+                        type="button"
+                        @click="selectedState = 'ALL'"
+                        :class="selectedState === 'ALL' ? 'bg-[#0F4C9F] text-white border-[#0F4C9F] shadow-xs' : 'bg-slate-50 hover:bg-blue-50 text-slate-800 border-slate-200'"
+                        class="p-2 rounded-lg border text-left transition cursor-pointer"
+                    >
+                        <div class="font-black text-[11px] truncate">All States</div>
+                        <div class="font-mono font-bold text-[11px] mt-0.5">{{ totalCount }} Schemes</div>
+                        <div class="text-[9px]" :class="selectedState === 'ALL' ? 'text-blue-100' : 'text-slate-500'">₹{{ totalReleasedCr }} Cr CS</div>
+                    </button>
+                    <button
+                        v-for="sc in stateQuickCards"
+                        :key="sc.state"
+                        type="button"
+                        @click="selectedState = sc.state"
+                        :class="selectedState === sc.state ? 'bg-[#0F4C9F] text-white border-[#0F4C9F] shadow-xs' : 'bg-slate-50 hover:bg-blue-50 text-slate-800 border-slate-200'"
+                        class="p-2 rounded-lg border text-left transition cursor-pointer"
+                    >
+                        <div class="font-black text-[11px] truncate" :title="sc.state">{{ sc.state }}</div>
+                        <div class="font-mono font-bold text-[11px] mt-0.5">
+                            {{ sc.hasAbstractOnly ? 'Abstract' : `${sc.count} Schemes` }}
+                        </div>
+                        <div class="text-[9px] truncate" :class="selectedState === sc.state ? 'text-blue-100' : 'text-slate-500'">
+                            ₹{{ sc.csReleasedCr }} Cr Rel
+                        </div>
+                    </button>
+                </div>
+            </div>
+
             <!-- ─── 2. ENTERPRISE FILTER & SEARCH TOOLBAR ─── -->
             <div class="bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs flex flex-col md:flex-row items-center justify-between gap-3 text-xs">
                 <!-- Search Input -->
@@ -579,6 +724,20 @@ const submitManualScheme = () => {
                             <option value="ALL">All States</option>
                             <option v-for="st in availableStates.filter(s => s !== 'ALL')" :key="st" :value="st">
                                 {{ st }}
+                            </option>
+                        </select>
+                    </div>
+
+                    <!-- Plan Period Filter -->
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-slate-500 font-bold uppercase text-[10px]">Plan:</span>
+                        <select
+                            v-model="selectedPlan"
+                            class="py-1.5 px-2.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-800 font-medium focus:bg-white"
+                        >
+                            <option value="ALL">All Plans</option>
+                            <option v-for="pl in availablePlans.filter(p => p !== 'ALL')" :key="pl" :value="pl">
+                                {{ pl }}
                             </option>
                         </select>
                     </div>
@@ -661,18 +820,23 @@ const submitManualScheme = () => {
                     <table class="w-full text-left border-collapse text-xs">
                         <thead>
                             <tr class="bg-[#0F4C9F] text-white font-bold uppercase tracking-wider text-[10px]">
-                                <th class="py-3 px-3 text-center w-10">#</th>
-                                <th class="py-3 px-3 min-w-[125px]">Scheme Code</th>
+                                <th class="py-3 px-2.5 text-center w-10">#</th>
+                                <th class="py-3 px-3 min-w-[125px] sticky left-0 z-10 bg-[#0F4C9F]">Scheme Code</th>
                                 <th class="py-3 px-3 min-w-[230px]">Project Name</th>
-                                <th class="py-3 px-3 min-w-[120px]">Division Name</th>
-                                <th class="py-3 px-3 min-w-[120px]">State &amp; River Basin</th>
-                                <th class="py-3 px-3 text-center min-w-[110px]">Date of Submission</th>
-                                <th class="py-3 px-3 text-right min-w-[110px]">Sanctioned Cost</th>
-                                <th class="py-3 px-3 text-center min-w-[95px]">Central Share</th>
-                                <th class="py-3 px-3 text-right min-w-[135px]">Central Released</th>
-                                <th class="py-3 px-3 text-center min-w-[115px]">Physical Progress</th>
-                                <th class="py-3 px-3 text-center min-w-[90px]">Claims</th>
-                                <th class="py-3 px-3 text-center min-w-[140px]">Status &amp; Last Updated</th>
+                                <th class="py-3 px-3 min-w-[140px]">Division &amp; State / Basin</th>
+                                <th class="py-3 px-3 text-right min-w-[100px]">5. S. Cost</th>
+                                <th class="py-3 px-3 text-center min-w-[105px]">6. Phy Progress</th>
+                                <th class="py-3 px-3 text-right min-w-[105px]">7. Executed Amt</th>
+                                <th class="py-3 px-3 text-center min-w-[85px]">8. Funding Ratio</th>
+                                <th class="py-3 px-3 text-right min-w-[105px]">9. Central Share</th>
+                                <th class="py-3 px-3 text-right min-w-[105px] bg-[#0c3f84]">10. State Share</th>
+                                <th class="py-3 px-3 text-right min-w-[105px]">11. C.S. Released</th>
+                                <th class="py-3 px-3 text-right min-w-[110px] bg-[#0c3f84]">12. S. Share Released</th>
+                                <th class="py-3 px-3 text-right min-w-[100px]">13. C.S. Balance</th>
+                                <th class="py-3 px-3 text-right min-w-[110px]">14. State Share Bal</th>
+                                <th class="py-3 px-3 text-right min-w-[125px]">15. Funding Proposal</th>
+                                <th class="py-3 px-3 text-right min-w-[140px] bg-[#0a3673]">BB Recommend (Amt &amp; Date)</th>
+                                <th class="py-3 px-3 text-center min-w-[120px]">Status &amp; Claims</th>
                                 <th class="py-3 px-3 text-center min-w-[80px]">Actions</th>
                             </tr>
                         </thead>
@@ -685,79 +849,49 @@ const submitManualScheme = () => {
                                     ]"
                                 >
                                     <!-- Index -->
-                                    <td class="py-2.5 px-3 text-center font-mono text-slate-400 font-bold">
+                                    <td class="py-2.5 px-2.5 text-center font-mono text-slate-400 font-bold">
                                         {{ (currentPage - 1) * perPage + index + 1 }}
                                     </td>
 
-                                    <!-- Scheme Code -->
-                                    <td class="py-2.5 px-3 font-mono">
+                                    <!-- Scheme Code (Sticky) -->
+                                    <td class="py-2.5 px-3 font-mono sticky left-0 z-10 bg-white border-r border-slate-100">
                                         <span class="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-blue-100 text-[#0F4C9F] uppercase border border-blue-200 whitespace-nowrap">
                                             {{ scheme.scheme_code }}
                                         </span>
-                                        <span v-if="scheme.plan_period" class="text-[10px] text-slate-500 font-semibold block mt-0.5">
+                                        <span v-if="scheme.plan_period" class="text-[10px] text-slate-500 font-semibold block mt-0.5 whitespace-nowrap">
                                             {{ scheme.plan_period }}
                                         </span>
                                     </td>
 
                                     <!-- Project Name -->
                                     <td class="py-2.5 px-3">
-                                        <div class="font-bold text-slate-900 leading-snug">
+                                        <div class="font-bold text-slate-900 leading-snug line-clamp-2" :title="scheme.scheme_name">
                                             {{ scheme.scheme_name }}
                                         </div>
                                     </td>
 
-                                    <!-- Division Name -->
-                                    <td class="py-2.5 px-3">
-                                        <div class="font-bold text-slate-800 text-xs">
-                                            {{ scheme.division || scheme.district || 'Assam WRD' }}
-                                        </div>
-                                    </td>
-
-                                    <!-- State / Basin -->
+                                    <!-- Division, State & Basin -->
                                     <td class="py-2.5 px-3">
                                         <div class="font-bold text-slate-900">{{ scheme.state || 'Assam' }}</div>
-                                        <div class="text-[11px] text-blue-700 font-semibold flex items-center gap-1 mt-0.5">
+                                        <div class="text-[10px] text-slate-600 font-semibold truncate max-w-[140px]">
+                                            {{ scheme.division || scheme.district || 'State WRD' }}
+                                        </div>
+                                        <div class="text-[10px] text-blue-700 font-semibold flex items-center gap-1 mt-0.5 whitespace-nowrap">
                                             <span>🌊</span> {{ scheme.river_basin || 'Brahmaputra' }}
                                         </div>
                                     </td>
 
-                                    <!-- Date of Initial Submission -->
-                                    <td class="py-2.5 px-3 text-center font-mono text-[11px] text-slate-700 font-medium whitespace-nowrap">
-                                        {{ formatDate(scheme.created_at || scheme.submitted_at) }}
-                                    </td>
-
-                                    <!-- Sanctioned Outlay -->
-                                    <td class="py-2.5 px-3 text-right font-mono">
+                                    <!-- 5. S. Cost (Sanctioned / Estimated Cost) -->
+                                    <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">
                                         <div class="font-black text-slate-900 text-xs">
-                                            ₹{{ scheme.sanctioned_amount_cr ? parseFloat(scheme.sanctioned_amount_cr).toFixed(2) : '0.00' }} Cr
+                                            ₹{{ fmtCr(scheme.sanctioned_amount_cr) }} Cr
                                         </div>
                                         <div class="text-[10px] text-slate-500">
-                                            (₹{{ (parseFloat(scheme.sanctioned_amount_cr || 0) * 100).toFixed(0) }} L)
+                                            ₹{{ fmtLakh(scheme.sanctioned_amount_cr, scheme.estimated_cost_lakh) }} L
                                         </div>
                                     </td>
 
-                                    <!-- Central Share -->
-                                    <td class="py-2.5 px-3 text-center font-mono text-xs">
-                                        <span class="font-bold text-blue-900">
-                                            {{ scheme.fmbap_project?.funding_pattern ? scheme.fmbap_project.funding_pattern.split('/')[0] : (scheme.central_share_pct || 90) }}%
-                                        </span>
-                                        <span class="text-[10px] text-slate-400 block">
-                                            / {{ scheme.fmbap_project?.funding_pattern ? scheme.fmbap_project.funding_pattern.split('/')[1] : (scheme.state_share_pct || 10) }}% St.
-                                        </span>
-                                    </td>
-
-                                    <!-- Central Released & Balance -->
-                                    <td class="py-2.5 px-3 text-right font-mono">
-                                        <div class="font-black text-emerald-900 text-xs">
-                                            ₹{{ scheme.released_central_share_cr ? parseFloat(scheme.released_central_share_cr).toFixed(2) : '0.00' }} Cr
-                                        </div>
-                                        <!-- Balance Central Share -->
-                                        <div class="text-[10px] text-slate-500 mt-0.5">
-                                            Bal: ₹{{ scheme.balance_central_share_cr !== undefined ? parseFloat(scheme.balance_central_share_cr).toFixed(2) : '—' }} Cr
-                                        </div>
-                                    </td>
-
-                                    <!-- Physical Progress -->
+                                    <!-- 6. Physical Progress -->
                                     <td class="py-2.5 px-3 text-center">
                                         <div class="flex items-center justify-between text-[11px] font-bold text-slate-700 mb-1">
                                             <span>{{ parseFloat(scheme.physical_progress_pct || 0) }}%</span>
@@ -767,36 +901,142 @@ const submitManualScheme = () => {
                                             <div
                                                 class="h-full rounded-full transition-all duration-300"
                                                 :class="scheme.physical_status === 'Completed' || parseFloat(scheme.physical_progress_pct) >= 95 ? 'bg-emerald-500' : (parseFloat(scheme.physical_progress_pct) >= 40 ? 'bg-amber-500' : 'bg-blue-600')"
-                                                :style="{ width: `${parseFloat(scheme.physical_progress_pct || 0)}%` }"
+                                                :style="{ width: `${Math.min(100, parseFloat(scheme.physical_progress_pct || 0))}%` }"
                                             ></div>
                                         </div>
                                         <div v-if="scheme.metadata?.bb_verified_progress_pct" class="mt-1">
-                                            <span class="inline-flex items-center gap-0.5 text-[9px] font-bold text-blue-800 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200" title="Progress verified by Brahmaputra Board monitoring report">
-                                                🛡️ BB Verified: {{ scheme.metadata.bb_verified_progress_pct }}%
+                                            <span class="inline-flex items-center gap-0.5 text-[9px] font-bold text-blue-800 bg-blue-50 px-1.5 py-0.5 rounded border border-blue-200">
+                                                🛡️ BB: {{ scheme.metadata.bb_verified_progress_pct }}%
                                             </span>
                                         </div>
                                     </td>
 
-                                    <!-- Claims Count & Release Status -->
-                                    <td class="py-2.5 px-3 text-center">
-                                        <div class="inline-flex flex-col items-center gap-1">
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
-                                                {{ scheme.payment_requests?.length || 0 }} Claims
+                                    <!-- 7. Executed Amount -->
+                                    <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                                        <div class="font-bold text-slate-900 text-xs">
+                                            ₹{{ fmtCr(scheme.executed_amount_cr) }} Cr
+                                        </div>
+                                        <div class="text-[10px] text-slate-500">
+                                            ₹{{ fmtLakh(scheme.executed_amount_cr, scheme.fund_utilised_total_lakh) }} L
+                                        </div>
+                                    </td>
+
+                                    <!-- 8. Funding Ratio -->
+                                    <td class="py-2.5 px-3 text-center font-mono text-xs whitespace-nowrap">
+                                        <span class="inline-block px-2 py-0.5 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 font-bold text-[11px]">
+                                            {{ scheme.funding_ratio || ((scheme.central_share_pct || 90) + ':' + (scheme.state_share_pct || 10)) }}
+                                        </span>
+                                    </td>
+
+                                    <!-- 9. Central Share -->
+                                    <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                                        <div class="font-bold text-blue-950 text-xs">
+                                            ₹{{ fmtCr(scheme.central_share_entitlement_cr ?? scheme.central_share_cr) }} Cr
+                                        </div>
+                                        <div class="text-[10px] text-slate-500">
+                                            ₹{{ fmtLakh(scheme.central_share_entitlement_cr ?? scheme.central_share_cr) }} L
+                                        </div>
+                                    </td>
+
+                                    <!-- 10. State Share -->
+                                    <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap bg-purple-50/30">
+                                        <div class="font-bold text-purple-950 text-xs">
+                                            ₹{{ fmtCr(scheme.state_share_entitlement_cr ?? scheme.state_share_cr) }} Cr
+                                        </div>
+                                        <div class="text-[10px] text-purple-700">
+                                            ₹{{ fmtLakh(scheme.state_share_entitlement_cr ?? scheme.state_share_cr) }} L
+                                        </div>
+                                    </td>
+
+                                    <!-- 11. C.S. Released -->
+                                    <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                                        <div class="font-black text-emerald-900 text-xs">
+                                            ₹{{ fmtCr(scheme.released_central_share_cr) }} Cr
+                                        </div>
+                                        <div class="text-[10px] text-emerald-700">
+                                            ₹{{ fmtLakh(scheme.released_central_share_cr, scheme.fund_utilised_cs_lakh) }} L
+                                        </div>
+                                    </td>
+
+                                    <!-- 12. S. Share Released -->
+                                    <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap bg-teal-50/30">
+                                        <div class="font-black text-teal-900 text-xs">
+                                            ₹{{ fmtCr(scheme.released_state_share_cr ?? scheme.state_share_released_cr) }} Cr
+                                        </div>
+                                        <div class="text-[10px] text-teal-700">
+                                            ₹{{ fmtLakh(scheme.released_state_share_cr ?? scheme.state_share_released_cr, scheme.fund_utilised_ss_lakh) }} L
+                                        </div>
+                                    </td>
+
+                                    <!-- 13. C.S. Balance -->
+                                    <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                                        <div class="font-bold text-slate-900 text-xs" :class="parseFloat(scheme.balance_central_share_cr) > 0 ? 'text-amber-800' : 'text-slate-400'">
+                                            ₹{{ fmtCr(scheme.balance_central_share_cr) }} Cr
+                                        </div>
+                                        <div v-if="parseFloat(scheme.sheet_fund_req_cs_cr) > 0" class="text-[9px] text-blue-700 font-semibold">
+                                            Req CS: ₹{{ fmtCr(scheme.sheet_fund_req_cs_cr) }} Cr
+                                        </div>
+                                    </td>
+
+                                    <!-- 14. State Share Balance -->
+                                    <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                                        <div class="font-bold text-xs" :class="parseFloat(scheme.balance_state_share_cr) > 0 ? 'text-orange-800' : 'text-slate-400'">
+                                            ₹{{ fmtCr(scheme.balance_state_share_cr) }} Cr
+                                        </div>
+                                        <div v-if="parseFloat(scheme.sheet_fund_req_ss_cr) > 0" class="text-[9px] text-orange-700 font-semibold">
+                                            Req SS: ₹{{ fmtCr(scheme.sheet_fund_req_ss_cr) }} Cr
+                                        </div>
+                                    </td>
+
+                                    <!-- 15. Funding Proposal Amount -->
+                                    <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap">
+                                        <template v-if="parseFloat(scheme.funding_proposal_amount_cr) > 0">
+                                            <div class="font-black text-[#0F4C9F] text-xs">
+                                                ₹{{ fmtCr(scheme.funding_proposal_amount_cr) }} Cr
+                                            </div>
+                                            <span
+                                                v-if="scheme.active_claim"
+                                                class="inline-block text-[9px] font-sans font-bold px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 border border-blue-200 mt-0.5"
+                                            >
+                                                Claim #{{ scheme.active_claim.id }} ({{ (scheme.active_claim.status || '').replace(/_/g, ' ') }})
                                             </span>
                                             <span
-                                                v-if="parseFloat(scheme.approved_claims_release_cr || scheme.released_central_share_cr || 0) > 0"
-                                                class="px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-100 text-emerald-800 border border-emerald-300 whitespace-nowrap inline-flex items-center gap-0.5"
-                                                title="Central Assistance released by MoJS"
+                                                v-else-if="scheme.funding_proposal_source === 'SHEET_REQ'"
+                                                class="inline-block text-[9px] font-sans font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 mt-0.5"
                                             >
-                                                <span>✓ ₹{{ parseFloat(scheme.approved_claims_release_cr || scheme.released_central_share_cr).toFixed(2) }} Cr</span>
+                                                Fund Req. Pending
                                             </span>
-                                        </div>
+                                        </template>
+                                        <span v-else class="text-slate-400 text-xs">—</span>
                                     </td>
 
-                                    <!-- Status & Last Updated By with Date -->
-                                    <td class="py-2.5 px-3 text-center">
+                                    <!-- BB Recommendation (Amount & Date) -->
+                                    <td class="py-2.5 px-3 text-right font-mono whitespace-nowrap bg-indigo-50/30">
+                                        <template v-if="scheme.bb_recommended_amount_cr !== null && scheme.bb_recommended_amount_cr !== undefined">
+                                            <div class="font-black text-indigo-950 text-xs">
+                                                ₹{{ fmtCr(scheme.bb_recommended_amount_cr) }} Cr
+                                            </div>
+                                            <div class="text-[10px] font-sans font-bold text-indigo-700 mt-0.5">
+                                                📅 {{ scheme.bb_recommended_date_label || scheme.bb_recommended_date || 'Date Pending' }}
+                                            </div>
+                                        </template>
+                                        <template v-else-if="scheme.active_claim && ['SUBMITTED_TO_BB', 'BB_MONITORING_PENDING'].includes(scheme.active_claim.status)">
+                                            <Link
+                                                v-if="['board_official', 'super_admin'].includes(user?.role)"
+                                                :href="route('monitoring-requests.report.create', scheme.active_claim.id)"
+                                                class="inline-block px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-sans font-bold transition shadow-2xs"
+                                            >
+                                                + Add BB Rec.
+                                            </Link>
+                                            <span v-else class="text-[10px] font-sans font-semibold text-amber-700 italic">Awaiting BB</span>
+                                        </template>
+                                        <span v-else class="text-slate-400 text-xs">—</span>
+                                    </td>
+
+                                    <!-- Status & Claims -->
+                                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
                                         <div
-                                            class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold"
+                                            class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold"
                                             :class="scheme.physical_status === 'Completed' || parseFloat(scheme.physical_progress_pct) >= 100 ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' : 'bg-amber-100 text-amber-900 border border-amber-300'"
                                         >
                                             <span class="w-1.5 h-1.5 rounded-full" :class="scheme.physical_status === 'Completed' || parseFloat(scheme.physical_progress_pct) >= 100 ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'"></span>
@@ -812,14 +1052,13 @@ const submitManualScheme = () => {
                                                 Pending at MoJS
                                             </span>
                                         </div>
-                                        <div class="text-[10px] text-slate-500 mt-1 leading-tight whitespace-nowrap">
-                                            <span class="font-medium">{{ formatDate(scheme.updated_at || scheme.created_at) }}</span>
-                                            <span class="block text-[9px] text-slate-400 font-semibold">by {{ scheme.metadata?.updated_by || (scheme.physical_status === 'Completed' ? 'MoJS Approver' : 'State WRD') }}</span>
+                                        <div class="text-[10px] text-slate-500 mt-0.5">
+                                            {{ scheme.payment_requests?.length || 0 }} Claims
                                         </div>
                                     </td>
 
                                     <!-- Actions -->
-                                    <td class="py-2.5 px-3 text-center">
+                                    <td class="py-2.5 px-3 text-center whitespace-nowrap">
                                         <button
                                             type="button"
                                             @click="toggleExpand(scheme.id)"
@@ -832,7 +1071,7 @@ const submitManualScheme = () => {
 
                                 <!-- Expanded Row Drawer: Dossier & Quick Actions -->
                                 <tr v-if="expandedSchemeId === scheme.id" class="bg-blue-50/40 border-b border-blue-200">
-                                    <td colspan="13" class="p-4 sm:p-5">
+                                    <td colspan="18" class="p-4 sm:p-5">
                                         <div class="bg-white p-4 rounded-xl border border-blue-200 shadow-sm space-y-4">
                                             <div class="flex items-center justify-between border-b border-slate-200 pb-3">
                                                 <div>
@@ -910,31 +1149,37 @@ const submitManualScheme = () => {
                                                 </div>
                                             </div>
 
-                                            <!-- Grid Details -->
+                                            <!-- Grid Details (Complete 5-15 Metrics & BB Recommendation) -->
                                             <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
                                                 <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                                                    <span class="text-[10px] text-slate-500 font-bold uppercase block">Division / District</span>
-                                                    <strong class="text-slate-800">{{ scheme.division || scheme.district || 'Assam Division' }}</strong>
+                                                    <span class="text-[10px] text-slate-500 font-bold uppercase block">Division / Basin</span>
+                                                    <strong class="text-slate-800 block truncate">{{ scheme.division || scheme.district || 'State WRD' }}</strong>
+                                                    <span class="text-[10px] text-blue-700 font-semibold">{{ scheme.river_basin || 'Brahmaputra' }}</span>
                                                 </div>
                                                 <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                                                    <span class="text-[10px] text-slate-500 font-bold uppercase block">River Basin</span>
-                                                    <strong class="text-blue-700">{{ scheme.river_basin || 'Brahmaputra' }}</strong>
-                                                </div>
-                                                <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                                                    <span class="text-[10px] text-slate-500 font-bold uppercase block">Central Share Entitlement</span>
-                                                    <strong class="text-slate-900">₹{{ (parseFloat(scheme.sanctioned_amount_cr || 0) * (scheme.fmbap_project?.funding_pattern ? parseFloat(scheme.fmbap_project.funding_pattern.split('/')[0]) : (scheme.central_share_pct || 90)) / 100).toFixed(2) }} Cr</strong>
-                                                </div>
-                                                <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                                                    <span class="text-[10px] text-slate-500 font-bold uppercase block">State Matching Share</span>
-                                                    <strong class="text-slate-900">₹{{ (parseFloat(scheme.sanctioned_amount_cr || 0) * (scheme.fmbap_project?.funding_pattern ? parseFloat(scheme.fmbap_project.funding_pattern.split('/')[1]) : (scheme.state_share_pct || 10)) / 100).toFixed(2) }} Cr</strong>
-                                                </div>
-                                                <div class="bg-emerald-50 p-2.5 rounded-lg border border-emerald-200">
-                                                    <span class="text-[10px] text-emerald-800 font-bold uppercase block">Central Funds Released</span>
-                                                    <strong class="text-emerald-950 font-black">₹{{ scheme.released_central_share_cr ? parseFloat(scheme.released_central_share_cr).toFixed(2) : '0.00' }} Cr</strong>
+                                                    <span class="text-[10px] text-slate-500 font-bold uppercase block">S. Cost / Executed Amt</span>
+                                                    <strong class="text-slate-900 block">₹{{ fmtCr(scheme.sanctioned_amount_cr) }} Cr</strong>
+                                                    <span class="text-[10px] text-slate-600">Exec: ₹{{ fmtCr(scheme.executed_amount_cr) }} Cr</span>
                                                 </div>
                                                 <div class="bg-blue-50 p-2.5 rounded-lg border border-blue-200">
-                                                    <span class="text-[10px] text-blue-800 font-bold uppercase block">Balance Central Share</span>
-                                                    <strong class="text-blue-950 font-bold">₹{{ scheme.balance_central_share_cr !== undefined ? parseFloat(scheme.balance_central_share_cr).toFixed(2) : '0.00' }} Cr</strong>
+                                                    <span class="text-[10px] text-blue-700 font-bold uppercase block">Central Share ({{ scheme.central_share_pct || 90 }}%)</span>
+                                                    <strong class="text-blue-950 block">₹{{ fmtCr(scheme.central_share_entitlement_cr ?? scheme.central_share_cr) }} Cr</strong>
+                                                    <span class="text-[10px] text-emerald-700 font-semibold">Rel: ₹{{ fmtCr(scheme.released_central_share_cr) }} Cr | Bal: ₹{{ fmtCr(scheme.balance_central_share_cr) }} Cr</span>
+                                                </div>
+                                                <div class="bg-purple-50 p-2.5 rounded-lg border border-purple-200">
+                                                    <span class="text-[10px] text-purple-700 font-bold uppercase block">State Share ({{ scheme.state_share_pct || 10 }}%)</span>
+                                                    <strong class="text-purple-950 block">₹{{ fmtCr(scheme.state_share_entitlement_cr ?? scheme.state_share_cr) }} Cr</strong>
+                                                    <span class="text-[10px] text-teal-700 font-semibold">Rel: ₹{{ fmtCr(scheme.released_state_share_cr ?? scheme.state_share_released_cr) }} Cr | Bal: ₹{{ fmtCr(scheme.balance_state_share_cr) }} Cr</span>
+                                                </div>
+                                                <div class="bg-sky-50 p-2.5 rounded-lg border border-sky-200">
+                                                    <span class="text-[10px] text-sky-800 font-bold uppercase block">Funding Proposal Amt</span>
+                                                    <strong class="text-[#0F4C9F] font-black block">₹{{ fmtCr(scheme.funding_proposal_amount_cr) }} Cr</strong>
+                                                    <span class="text-[10px] text-slate-600">{{ scheme.active_claim ? ('Active Claim #' + scheme.active_claim.id) : (parseFloat(scheme.sheet_fund_req_total_cr) > 0 ? 'Sheet Requirement' : 'None Active') }}</span>
+                                                </div>
+                                                <div class="bg-indigo-50 p-2.5 rounded-lg border border-indigo-200">
+                                                    <span class="text-[10px] text-indigo-800 font-bold uppercase block">BB Recommended</span>
+                                                    <strong class="text-indigo-950 font-black block">{{ scheme.bb_recommended_amount_cr !== null && scheme.bb_recommended_amount_cr !== undefined ? ('₹' + fmtCr(scheme.bb_recommended_amount_cr) + ' Cr') : 'Pending BB' }}</strong>
+                                                    <span class="text-[10px] text-indigo-700 font-semibold">{{ scheme.bb_recommended_date_label ? ('Date: ' + scheme.bb_recommended_date_label) : 'No Date Yet' }}</span>
                                                 </div>
 
                                                 <!-- MoJS Sanction Order Reference -->
@@ -1063,10 +1308,21 @@ const submitManualScheme = () => {
                                 </tr>
                             </template>
 
-                            <!-- Empty Row -->
+                            <!-- Empty / Abstract-Only State Row -->
                             <tr v-if="paginatedSchemes.length === 0">
-                                <td colspan="13" class="p-8 text-center text-slate-500 italic">
-                                    No schemes match your selected search or filter criteria.
+                                <td colspan="18" class="p-6 text-center">
+                                    <div v-if="selectedStateAbstract && selectedStateAbstract.state === 'Meghalaya'" class="max-w-2xl mx-auto p-4 rounded-xl bg-blue-50 border border-blue-200 text-slate-800 space-y-1.5">
+                                        <div class="text-sm font-black text-[#0F4C9F]">
+                                            Meghalaya — Official Brahmaputra Board Abstract Record
+                                        </div>
+                                        <p class="text-xs text-slate-700">
+                                            Per Sheet 1 (<strong>Abstract of CS Released</strong>): XI Plan Funds Released = <strong>₹{{ parseFloat(selectedStateAbstract.xi_released_cr || 0).toFixed(2) }} Cr</strong> &bull; Total Funds Released = <strong>₹{{ parseFloat(selectedStateAbstract.total_released_cr || 0).toFixed(2) }} Cr</strong> &bull; Pending Balance = <strong>₹{{ parseFloat(selectedStateAbstract.balance_total_cr || 0).toFixed(2) }} Cr</strong>.
+                                        </p>
+                                        <p class="text-[11px] text-slate-500 italic">
+                                            0 itemized state schemes are listed for Meghalaya in the Master Workbook. Use "+ Add Scheme / Import" above to register a new scheme under Meghalaya.
+                                        </p>
+                                    </div>
+                                    <span v-else class="text-slate-500 italic">No schemes match your selected search or filter criteria.</span>
                                 </td>
                             </tr>
                         </tbody>
@@ -1286,6 +1542,70 @@ const submitManualScheme = () => {
                             </div>
                             <AmountInWords :amount="manualForm.estimated_cost_lakh ? manualForm.estimated_cost_lakh * 100000 : 0" label="Cost in Words" />
                             <InputError :message="manualForm.errors.estimated_cost_lakh" class="mt-1" />
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Funding Ratio (CS % : SS %)</label>
+                            <select
+                                v-model="manualForm.central_share_pct"
+                                class="w-full rounded-lg border-slate-300 text-xs font-semibold bg-white"
+                            >
+                                <option :value="90">90 : 10 (NE &amp; Himalayan)</option>
+                                <option :value="80">80 : 20</option>
+                                <option :value="70">70 : 30</option>
+                                <option :value="60">60 : 40</option>
+                                <option :value="50">50 : 50</option>
+                                <option :value="100">100 : 0 (Central Sector)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Plan Period</label>
+                            <select
+                                v-model="manualForm.plan_period"
+                                class="w-full rounded-lg border-slate-300 text-xs font-semibold bg-white"
+                            >
+                                <option value="XI Plan">XI Plan</option>
+                                <option value="XII Plan">XII Plan</option>
+                                <option value="Beyond XII Plan">Beyond XII Plan</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">Executed Amount (₹ Cr)</label>
+                            <input
+                                v-model="manualForm.executed_amount_cr"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                class="w-full rounded-lg border-slate-300 text-xs font-semibold bg-white"
+                                placeholder="0.00"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">C.S. Released to Date (₹ Lakh)</label>
+                            <input
+                                v-model="manualForm.fund_utilised_cs_lakh"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                class="w-full rounded-lg border-slate-300 text-xs font-semibold bg-white"
+                                placeholder="0.00"
+                            />
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">S. Share Released to Date (₹ Lakh)</label>
+                            <input
+                                v-model="manualForm.fund_utilised_ss_lakh"
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                class="w-full rounded-lg border-slate-300 text-xs font-semibold bg-white"
+                                placeholder="0.00"
+                            />
                         </div>
                     </div>
 

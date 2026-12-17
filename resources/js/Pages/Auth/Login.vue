@@ -297,39 +297,65 @@ const fillDemo = (email) => {
                                 <span>{{ showDemoAccounts ? '▲ Hide' : '▼ View Roles' }}</span>
                             </button>
 
-                            <div v-if="showDemoAccounts" class="mt-2 grid grid-cols-2 gap-1.5 p-2 bg-slate-50 rounded-lg border border-slate-200 animate-fade-in text-[10px]">
-                                <button
-                                    type="button"
-                                    @click="fillDemo('admin@brahmaputraboard.gov.in')"
-                                    class="p-1.5 text-left bg-white hover:bg-blue-50 border border-slate-200 rounded text-slate-800 transition"
-                                >
-                                    <strong class="text-[#0F4C9F] block">Super Admin</strong>
-                                    admin@brahmaputraboard.gov.in
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="fillDemo('brahmaputraboard@gov.in')"
-                                    class="p-1.5 text-left bg-white hover:bg-blue-50 border border-slate-200 rounded text-slate-800 transition"
-                                >
-                                    <strong class="text-indigo-800 block">Board Official</strong>
-                                    brahmaputraboard@gov.in
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="fillDemo('assam@gov.in')"
-                                    class="p-1.5 text-left bg-white hover:bg-blue-50 border border-slate-200 rounded text-slate-800 transition"
-                                >
-                                    <strong class="text-emerald-800 block">State Official (Assam)</strong>
-                                    assam@gov.in
-                                </button>
-                                <button
-                                    type="button"
-                                    @click="fillDemo('mojs@gov.in')"
-                                    class="p-1.5 text-left bg-white hover:bg-blue-50 border border-slate-200 rounded text-slate-800 transition"
-                                >
-                                    <strong class="text-amber-800 block">Ministry (MoJS)</strong>
-                                    mojs@gov.in
-                                </button>
+                            <div v-if="showDemoAccounts" class="mt-2 space-y-2 p-2.5 bg-slate-50 rounded-lg border border-slate-200 animate-fade-in text-[10px]">
+                                <div class="grid grid-cols-2 gap-1.5">
+                                    <button
+                                        type="button"
+                                        @click="fillDemo('admin@brahmaputraboard.gov.in')"
+                                        class="p-1.5 text-left bg-white hover:bg-blue-50 border border-slate-200 rounded text-slate-800 transition"
+                                    >
+                                        <strong class="text-[#0F4C9F] block">Super Admin</strong>
+                                        admin@brahmaputraboard.gov.in
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="fillDemo('brahmaputraboard@gov.in')"
+                                        class="p-1.5 text-left bg-white hover:bg-blue-50 border border-slate-200 rounded text-slate-800 transition"
+                                    >
+                                        <strong class="text-indigo-800 block">Board Official</strong>
+                                        brahmaputraboard@gov.in
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="fillDemo('mojs@gov.in')"
+                                        class="p-1.5 text-left bg-white hover:bg-blue-50 border border-slate-200 rounded text-slate-800 transition"
+                                    >
+                                        <strong class="text-amber-800 block">Ministry (MoJS)</strong>
+                                        mojs@gov.in
+                                    </button>
+                                    <button
+                                        type="button"
+                                        @click="fillDemo('assam@gov.in')"
+                                        class="p-1.5 text-left bg-white hover:bg-blue-50 border border-slate-200 rounded text-slate-800 transition"
+                                    >
+                                        <strong class="text-emerald-800 block">State Official (Assam)</strong>
+                                        assam@gov.in
+                                    </button>
+                                </div>
+                                <div class="pt-1.5 border-t border-slate-200">
+                                    <div class="text-[9px] font-bold uppercase text-slate-500 mb-1">All 9 State WRD Accounts (Password: password@123)</div>
+                                    <div class="flex flex-wrap gap-1">
+                                        <button
+                                            v-for="st in [
+                                                { label: 'Arunachal Pradesh', email: 'arunachal@gov.in' },
+                                                { label: 'Assam', email: 'assam@gov.in' },
+                                                { label: 'Manipur', email: 'manipur@gov.in' },
+                                                { label: 'Meghalaya', email: 'meghalaya@gmail.com' },
+                                                { label: 'Mizoram', email: 'mizoram@gov.in' },
+                                                { label: 'Nagaland', email: 'nagaland@gov.in' },
+                                                { label: 'Sikkim', email: 'sikkim@gov.in' },
+                                                { label: 'Tripura', email: 'tripura@gov.in' },
+                                                { label: 'West Bengal', email: 'westbengal@gov.in' },
+                                            ]"
+                                            :key="st.email"
+                                            type="button"
+                                            @click="fillDemo(st.email)"
+                                            class="px-2 py-0.5 bg-white hover:bg-emerald-50 border border-slate-200 rounded text-emerald-900 font-semibold transition cursor-pointer"
+                                        >
+                                            {{ st.label }}
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>

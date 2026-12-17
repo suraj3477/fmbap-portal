@@ -546,12 +546,20 @@ const exportToCsv = () => {
                                     {{ formatDate(req.submitted_at || req.created_at) }}
                                 </td>
 
-                                <!-- Claimed Amount -->
+                                <!-- Claimed Amount & BB Recommendation -->
                                 <td class="py-2.5 px-3 text-right font-mono">
                                     <div class="font-black text-slate-900 text-xs">
                                         ₹{{ parseFloat(req.requested_amount_cr || 0).toFixed(2) }} Cr
                                     </div>
-                                    <div class="text-[10px] text-slate-500">
+                                    <div v-if="req.bb_recommended_amount_cr !== null && req.bb_recommended_amount_cr !== undefined" class="mt-0.5">
+                                        <span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 whitespace-nowrap">
+                                            BB Rec: ₹{{ parseFloat(req.bb_recommended_amount_cr).toFixed(2) }} Cr
+                                        </span>
+                                        <span v-if="req.bb_recommended_date" class="block text-[9px] font-semibold text-indigo-600">
+                                            {{ formatDate(req.bb_recommended_date) }}
+                                        </span>
+                                    </div>
+                                    <div v-else class="text-[10px] text-slate-500">
                                         (₹{{ (parseFloat(req.requested_amount_cr || 0) * 100).toFixed(0) }} L)
                                     </div>
                                 </td>

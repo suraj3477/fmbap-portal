@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Models\FmbapStatePlanSummary;
 use App\Models\PaymentRequest;
 use App\Models\Scheme;
 use Maatwebsite\Excel\Concerns\FromCollection;
@@ -37,6 +38,7 @@ class FmbapMisReportExport implements WithMultipleSheets
             new ProjectMonitoringExport($this->state, $this->basin, $this->status),
             new MisMacroSummarySheet($this->state, $this->basin, $this->status),
             new MisStateScorecardSheet($this->state, $this->basin, $this->status),
+            new MisStatePlanAbstractSheet($this->state),
             new MisParliamentaryRegisterSheet($this->state, $this->basin, $this->status),
         ];
     }
@@ -91,6 +93,9 @@ class MisMacroSummarySheet implements FromCollection, WithHeadings, WithStyles, 
 
         $totalSanctionedCr = (float) $schemes->sum('sanctioned_amount_cr');
         $totalCentralShareCr = $schemes->reduce(function ($acc, $s) {
+            if ($s->central_share_cr !== null && (float) $s->central_share_cr > 0) {
+                return $acc + (float) $s->central_share_cr;
+            }
             $pct = (float) ($s->central_share_pct ?: 90);
             return $acc + ((float) $s->sanctioned_amount_cr * ($pct / 100));
         }, 0);
@@ -100,9 +105,14 @@ class MisMacroSummarySheet implements FromCollection, WithHeadings, WithStyles, 
         if ($this->state && $this->state !== 'ALL') $prQuery->where('state', $this->state);
         $approvedPrs = $prQuery->get();
 
-        $totalReleasedCr = (float) $approvedPrs->sum(function($r) {
+        $baselineCsCr = round(((float) $schemes->sum('fund_utilised_cs_lakh')) / 100, 2);
+        $claimsReleasedCr = (float) $approvedPrs->sum(function($r) {
             return $r->approved_amount_cr !== null ? (float)$r->approved_amount_cr : (float)$r->requested_amount_cr;
         });
+        $totalReleasedCr = round($baselineCsCr + $claimsReleasedCr, 2);
+        if ($totalReleasedCr <= 0 && $this->state && $this->state !== 'ALL') {
+            $totalReleasedCr = (float) FmbapStatePlanSummary::where('state', $this->state)->value('total_released_cr');
+        }
 
         $disbursalVelocity = $totalCentralShareCr > 0 ? round(($totalReleasedCr / $totalCentralShareCr) * 100, 1) : 0;
         $avgPhysical = $totalSchemes > 0 ? round((float) $schemes->avg('physical_progress_pct'), 1) : 0;
@@ -110,10 +120,10 @@ class MisMacroSummarySheet implements FromCollection, WithHeadings, WithStyles, 
         return collect([
             ['Programme Name', 'Flood Management and Border Areas Programme (FMBAP)', 'Ministry of Jal Shakti, GoI'],
             ['Monitoring Authority', 'Brahmaputra Board & Central Water Commission (CWC)', 'HQ Guwahati & New Delhi'],
-            ['Total Statutory Outlay', number_format($totalSanctionedCr, 2), '₹ Crore (90:10 Funding Pattern)'],
-            ['Central Assistance Entitlement (90%)', number_format($totalCentralShareCr, 2), '₹ Crore'],
-            ['State Matching Share (10%)', number_format($totalStateShareCr, 2), '₹ Crore'],
-            ['Central Assistance Disbursed', number_format($totalReleasedCr, 2), '₹ Crore (Approved Releases)'],
+            ['Total Statutory Outlay', number_format($totalSanctionedCr, 2), '₹ Crore (Multi-Tier CS:SS Funding Pattern)'],
+            ['Central Assistance Entitlement', number_format($totalCentralShareCr, 2), '₹ Crore'],
+            ['State Matching Share', number_format($totalStateShareCr, 2), '₹ Crore'],
+            ['Central Assistance Disbursed', number_format($totalReleasedCr, 2), '₹ Crore (Baseline Utilised + Approved Releases)'],
             ['Disbursal Velocity Ratio', $disbursalVelocity . '%', 'Percentage of Central Entitlement Drawn'],
             ['Total Schemes Monitored', $totalSchemes, 'Flood Mitigation & Anti-Erosion Schemes'],
             ['Completed Schemes', $completedCount, '100% Verified Completion'],
@@ -198,15 +208,20 @@ class MisStateScorecardSheet implements FromCollection, WithHeadings, WithStyles
 
             $sanctioned = (float) $stSchemes->sum('sanctioned_amount_cr');
             $centralOutlay = $stSchemes->reduce(function ($acc, $s) {
+                if ($s->central_share_cr !== null && (float) $s->central_share_cr > 0) {
+                    return $acc + (float) $s->central_share_cr;
+                }
                 $pct = (float) ($s->central_share_pct ?: 90);
                 return $acc + ((float) $s->sanctioned_amount_cr * ($pct / 100));
             }, 0);
             $stateOutlay = max(0, $sanctioned - $centralOutlay);
 
-            $released = (float) PaymentRequest::forUser($user)->where('state', $st)
+            $baselineCs = round(((float) $stSchemes->sum('fund_utilised_cs_lakh')) / 100, 2);
+            $claimsReleased = (float) PaymentRequest::forUser($user)->where('state', $st)
                 ->where('status', PaymentRequest::STATUS_APPROVED)
                 ->get()
                 ->sum(fn($r) => $r->approved_amount_cr !== null ? (float)$r->approved_amount_cr : (float)$r->requested_amount_cr);
+            $released = round($baselineCs + $claimsReleased, 2);
 
             $disbursalPct = $centralOutlay > 0 ? round(($released / $centralOutlay) * 100, 1) : 0;
             $avgPhysical  = round((float) $stSchemes->avg('physical_progress_pct'), 1);
@@ -254,6 +269,30 @@ class MisStateScorecardSheet implements FromCollection, WithHeadings, WithStyles
         }
 
         usort($rows, fn($a, $b) => $b['cpi'] <=> $a['cpi']);
+
+        // Append abstract-only jurisdictions (e.g. Meghalaya) when visible
+        $represented = collect($rows)->pluck('state')->all();
+        foreach (FmbapStatePlanSummary::orderBy('sl_no')->get() as $abs) {
+            if (in_array($abs->state, $represented, true)) continue;
+            if ($this->state && $this->state !== 'ALL' && $this->state !== $abs->state) continue;
+            if ($user && $user->isState() && $user->state !== $abs->state) continue;
+
+            $rows[] = [
+                'state'         => $abs->state,
+                'total'         => 0,
+                'completed'     => 0,
+                'ongoing'       => 0,
+                'sanctioned'    => number_format((float) $abs->total_xi_xii_cost_cr + (float) $abs->beyond_xii_cost_cr, 2),
+                'central'       => '0.00',
+                'state_share'   => '0.00',
+                'released'      => number_format((float) $abs->total_released_cr, 2),
+                'disbursal_pct' => '100%',
+                'avg_physical'  => '100%',
+                'pending'       => 0,
+                'cpi'           => 0,
+                'tier'          => 'Abstract Only (XI Plan Release)',
+            ];
+        }
 
         return collect($rows)->map(function ($r, $idx) {
             return [
@@ -374,16 +413,22 @@ class MisParliamentaryRegisterSheet implements FromCollection, WithHeadings, Wit
 
         $sanctioned = (float) $scheme->sanctioned_amount_cr;
         $centralPct = (float) ($scheme->central_share_pct ?: 90);
-        $statePct   = (float) ($scheme->state_share_pct ?: 10);
+        $statePct   = (float) ($scheme->state_share_pct ?: (100 - $centralPct));
 
-        $centralOutlay = round($sanctioned * ($centralPct / 100), 2);
-        $stateOutlay   = round($sanctioned * ($statePct / 100), 2);
+        $centralOutlay = ($scheme->central_share_cr !== null && (float) $scheme->central_share_cr > 0)
+            ? round((float) $scheme->central_share_cr, 2)
+            : round($sanctioned * ($centralPct / 100), 2);
+        $stateOutlay = ($scheme->state_share_cr !== null && (float) $scheme->state_share_cr > 0)
+            ? round((float) $scheme->state_share_cr, 2)
+            : round(max(0, $sanctioned - $centralOutlay), 2);
 
-        $releasedCentral = (float) $scheme->paymentRequests()
+        $baselineCs = round(((float) ($scheme->fund_utilised_cs_lakh ?? 0)) / 100, 2);
+        $claimsCs = (float) $scheme->paymentRequests()
             ->where('status', PaymentRequest::STATUS_APPROVED)
             ->get()
             ->sum(fn($r) => $r->approved_amount_cr !== null ? (float)$r->approved_amount_cr : (float)$r->requested_amount_cr);
 
+        $releasedCentral = round($baselineCs + $claimsCs, 2);
         if ($releasedCentral <= 0 && $scheme->fmbapProject) {
             $releasedCentral = (float) $scheme->fmbapProject->released_central_share_cr;
         }
@@ -430,6 +475,116 @@ class MisParliamentaryRegisterSheet implements FromCollection, WithHeadings, Wit
                 'fill' => [
                     'fillType'   => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
                     'startColor' => ['argb' => 'FF047857'],
+                ],
+            ],
+        ];
+    }
+}
+
+/**
+ * Sheet 4: Official Brahmaputra Board 9-State Plan-Wise Abstract (XI / XII / Beyond XII & Yearly Releases)
+ */
+class MisStatePlanAbstractSheet implements FromCollection, WithHeadings, WithStyles, ShouldAutoSize, WithTitle
+{
+    protected ?string $state;
+
+    public function __construct(?string $state = null)
+    {
+        $user = auth()->user();
+        if ($user && $user->isState() && !empty($user->state)) {
+            $this->state = $user->state;
+        } else {
+            $this->state = $state;
+        }
+    }
+
+    public function title(): string
+    {
+        return '9-State Plan Abstract';
+    }
+
+    public function headings(): array
+    {
+        return [
+            'Sl. No.',
+            'State / Jurisdiction',
+            'XI Works',
+            'XI Cost (Cr)',
+            'XI Released (Cr)',
+            'XII Works',
+            'XII Cost (Cr)',
+            'XII Released (Cr)',
+            'XI+XII Works',
+            'XI+XII Cost (Cr)',
+            'XI+XII Released (Cr)',
+            'Beyond XII Works',
+            'Beyond XII Cost (Cr)',
+            '2017-18',
+            '2018-19',
+            '2019-20',
+            '2020-21',
+            '2021-22',
+            '2022-23',
+            '2023-24',
+            '2024-25',
+            '2025-26',
+            '2026-27',
+            'Total Released (Cr)',
+            'Balance SS (Cr)',
+            'Balance CS (Cr)',
+            'Balance Total (Cr)',
+        ];
+    }
+
+    public function collection()
+    {
+        $q = FmbapStatePlanSummary::orderBy('sl_no');
+        if ($this->state && $this->state !== 'ALL') {
+            $q->where('state', $this->state);
+        }
+
+        return $q->get()->map(function ($s) {
+            $yr = $s->yearly_releases ?? [];
+            return [
+                $s->sl_no,
+                $s->state,
+                $s->xi_works,
+                number_format((float) $s->xi_cost_cr, 2, '.', ''),
+                number_format((float) $s->xi_released_cr, 2, '.', ''),
+                $s->xii_works,
+                number_format((float) $s->xii_cost_cr, 2, '.', ''),
+                number_format((float) $s->xii_released_cr, 2, '.', ''),
+                $s->total_xi_xii_works,
+                number_format((float) $s->total_xi_xii_cost_cr, 2, '.', ''),
+                number_format((float) $s->total_xi_xii_released_cr, 2, '.', ''),
+                $s->beyond_xii_works,
+                number_format((float) $s->beyond_xii_cost_cr, 3, '.', ''),
+                number_format((float) ($yr['2017-18'] ?? 0), 2, '.', ''),
+                number_format((float) ($yr['2018-19'] ?? 0), 2, '.', ''),
+                number_format((float) ($yr['2019-20'] ?? 0), 2, '.', ''),
+                number_format((float) ($yr['2020-21'] ?? 0), 2, '.', ''),
+                number_format((float) ($yr['2021-22'] ?? 0), 2, '.', ''),
+                number_format((float) ($yr['2022-23'] ?? 0), 2, '.', ''),
+                number_format((float) ($yr['2023-24'] ?? 0), 2, '.', ''),
+                number_format((float) ($yr['2024-25'] ?? 0), 2, '.', ''),
+                number_format((float) ($yr['2025-26'] ?? 0), 2, '.', ''),
+                number_format((float) ($yr['2026-27'] ?? 0), 2, '.', ''),
+                number_format((float) $s->total_released_cr, 2, '.', ''),
+                number_format((float) $s->balance_ss_cr, 2, '.', ''),
+                number_format((float) $s->balance_cs_cr, 2, '.', ''),
+                number_format((float) $s->balance_total_cr, 2, '.', ''),
+            ];
+        });
+    }
+
+    public function styles(Worksheet $sheet)
+    {
+        return [
+            1 => [
+                'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
+                'fill' => [
+                    'fillType'   => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                    'startColor' => ['argb' => 'FF0F4C9F'],
                 ],
             ],
         ];

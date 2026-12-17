@@ -231,7 +231,12 @@ class PaymentRequestController extends Controller
                         $paymentRequest->scheme->estimated_cost_lakh = round($validated['estimated_cost_cr'] * 100, 2);
                     }
                 }
-                if (isset($validated['executed_amount_cr'])) $fmbapProject->executed_amount_cr = $validated['executed_amount_cr'];
+                if (isset($validated['executed_amount_cr'])) {
+                    $fmbapProject->executed_amount_cr = $validated['executed_amount_cr'];
+                    if ($paymentRequest->scheme) {
+                        $paymentRequest->scheme->executed_amount_cr = $validated['executed_amount_cr'];
+                    }
+                }
                 if (isset($validated['funding_pattern'])) {
                     $fmbapProject->funding_pattern = $validated['funding_pattern'];
                     $parts = explode('/', $validated['funding_pattern']);
@@ -240,10 +245,21 @@ class PaymentRequestController extends Controller
                         $paymentRequest->scheme->state_share_pct = (int) $parts[1];
                     }
                 }
-                if (isset($validated['central_share_cr'])) $fmbapProject->central_share_cr = $validated['central_share_cr'];
-                if (isset($validated['state_share_cr'])) $fmbapProject->state_share_cr = $validated['state_share_cr'];
+                if (isset($validated['central_share_cr'])) {
+                    $fmbapProject->central_share_cr = $validated['central_share_cr'];
+                    if ($paymentRequest->scheme) $paymentRequest->scheme->central_share_cr = $validated['central_share_cr'];
+                }
+                if (isset($validated['state_share_cr'])) {
+                    $fmbapProject->state_share_cr = $validated['state_share_cr'];
+                    if ($paymentRequest->scheme) $paymentRequest->scheme->state_share_cr = $validated['state_share_cr'];
+                }
                 if (isset($validated['released_central_share_cr'])) $fmbapProject->released_central_share_cr = $validated['released_central_share_cr'];
-                if (isset($validated['released_state_share_cr'])) $fmbapProject->released_state_share_cr = $validated['released_state_share_cr'];
+                if (isset($validated['released_state_share_cr'])) {
+                    $fmbapProject->released_state_share_cr = $validated['released_state_share_cr'];
+                    if ($paymentRequest->scheme) {
+                        $paymentRequest->scheme->state_share_released_cr = $validated['released_state_share_cr'];
+                    }
+                }
                 if (isset($validated['balance_central_share_cr'])) $fmbapProject->balance_central_share_cr = $validated['balance_central_share_cr'];
                 if (isset($validated['balance_state_share_cr'])) $fmbapProject->balance_state_share_cr = $validated['balance_state_share_cr'];
                 if (isset($validated['state_remarks'])) $fmbapProject->remarks = $validated['state_remarks'];
@@ -400,6 +416,7 @@ class PaymentRequestController extends Controller
             'decision'                 => 'required|in:FORWARDED_TO_MOJS,NEEDS_CORRECTION,REJECTED',
             'remarks'                  => 'required|string',
             'bb_recommended_amount_cr' => 'nullable|numeric|min:0',
+            'bb_recommended_date'      => 'nullable|date',
         ]);
 
         $fund_release->bb_decision = $validated['decision'];
@@ -409,12 +426,24 @@ class PaymentRequestController extends Controller
         if (isset($validated['bb_recommended_amount_cr'])) {
             $fund_release->bb_recommended_amount_cr = $validated['bb_recommended_amount_cr'];
         }
+        if (!empty($validated['bb_recommended_date'])) {
+            $fund_release->bb_recommended_date = $validated['bb_recommended_date'];
+        } elseif ($validated['decision'] === 'FORWARDED_TO_MOJS' && empty($fund_release->bb_recommended_date)) {
+            $fund_release->bb_recommended_date = now()->toDateString();
+        }
 
         if ($validated['decision'] === 'FORWARDED_TO_MOJS') {
             $fund_release->forwarded_to_mojs_at = now();
         }
 
         $fund_release->save();
+
+        if ($fund_release->bbMonitoringReport) {
+            $fund_release->bbMonitoringReport->update([
+                'bb_recommended_amount_cr' => $fund_release->bb_recommended_amount_cr,
+                'bb_recommended_date'      => $fund_release->bb_recommended_date,
+            ]);
+        }
 
         $actionLabel = $validated['decision'] === 'NEEDS_CORRECTION' ? 'BB Sent Back for Correction' : 'BB Decision: ' . str_replace('_', ' ', $validated['decision']);
         $fund_release->createRevisionSnapshot($actionLabel);

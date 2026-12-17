@@ -135,12 +135,16 @@ class ProjectMonitoringExport implements FromCollection, WithHeadings, WithMappi
 
         $sanctioned = (float) $scheme->sanctioned_amount_cr;
         $centralPct = (float) ($scheme->central_share_pct ?: 90);
-        $centralEntitlement = round($sanctioned * ($centralPct / 100), 2);
+        $centralEntitlement = ($scheme->central_share_cr !== null && (float) $scheme->central_share_cr > 0)
+            ? round((float) $scheme->central_share_cr, 2)
+            : round($sanctioned * ($centralPct / 100), 2);
 
-        $released = (float) $scheme->paymentRequests
+        $baselineCs = round(((float) ($scheme->fund_utilised_cs_lakh ?? 0)) / 100, 2);
+        $claimsCs = (float) $scheme->paymentRequests
             ->where('status', PaymentRequest::STATUS_APPROVED)
             ->sum(fn($r) => $r->approved_amount_cr !== null ? (float)$r->approved_amount_cr : (float)$r->requested_amount_cr);
 
+        $released = round($baselineCs + $claimsCs, 2);
         if ($released <= 0 && $scheme->fmbapProject) {
             $released = (float) $scheme->fmbapProject->released_central_share_cr;
         }

@@ -45,6 +45,7 @@ class DossierService
             'summary' => [
                 'requested_amount_cr'      => $paymentRequest->requested_amount_cr,
                 'bb_recommended_amount_cr' => $paymentRequest->bb_recommended_amount_cr ?? $bbReport?->bb_recommended_amount_cr,
+                'bb_recommended_date'      => $paymentRequest->bb_recommended_date ?? $bbReport?->bb_recommended_date,
                 'approved_amount_cr'       => $paymentRequest->approved_amount_cr,
                 'deduction_amount_cr'      => $paymentRequest->deduction_amount_cr,
                 'curtailment_reason'       => $paymentRequest->curtailment_reason,

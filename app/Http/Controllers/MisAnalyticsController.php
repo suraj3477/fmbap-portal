@@ -35,7 +35,13 @@ class MisAnalyticsController extends Controller
 
         $user = auth()->user();
         $selectedState   = $request->query('state', 'ALL');
-        $availableStates = Scheme::whereNotNull('state')->distinct()->pluck('state')->filter()->sort()->values();
+        $availableStates = collect()
+            ->merge(Scheme::whereNotNull('state')->distinct()->pluck('state'))
+            ->merge(\App\Models\FmbapStatePlanSummary::orderBy('sl_no')->pluck('state'))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
         $availableBasins = Scheme::whereNotNull('river_basin')->distinct()->pluck('river_basin')->filter()->sort()->values();
 
         $selectedBasin  = $request->query('basin', 'ALL');
@@ -119,17 +125,18 @@ class MisAnalyticsController extends Controller
         $analytics = $this->computeAnalytics($state, $basin, $status, $fy);
 
         $pdf = Pdf::loadView('pdf.mis_report', [
-            'macro'            => $analytics['macro'],
-            'state_scorecard'  => $analytics['state_scorecard'],
-            'basin_matrix'     => $analytics['basin_matrix'],
-            'bottlenecks'      => $analytics['bottlenecks'],
-            'discrepancies'    => $analytics['discrepancies'],
-            'category_matrix'  => $analytics['category_matrix'],
-            'filters'          => [
+            'macro'                => $analytics['macro'],
+            'state_scorecard'      => $analytics['state_scorecard'],
+            'state_plan_summaries' => $analytics['state_plan_summaries'],
+            'basin_matrix'         => $analytics['basin_matrix'],
+            'bottlenecks'          => $analytics['bottlenecks'],
+            'discrepancies'        => $analytics['discrepancies'],
+            'category_matrix'      => $analytics['category_matrix'],
+            'filters'              => [
                 'state' => $state,
                 'basin' => $basin,
             ],
-            'generated_at'     => now()->format('d M Y, H:i \I\S\T'),
+            'generated_at'         => now()->format('d M Y, H:i \I\S\T'),
         ])->setPaper('a4', 'portrait')
           ->setOption(['isHtml5ParserEnabled' => true, 'isRemoteEnabled' => true]);
 
@@ -173,6 +180,9 @@ class MisAnalyticsController extends Controller
 
         $totalSanctionedCr = (float) $schemes->sum('sanctioned_amount_cr');
         $totalCentralShareCr = $schemes->reduce(function ($acc, $s) {
+            if ($s->central_share_cr !== null && (float) $s->central_share_cr > 0) {
+                return $acc + (float) $s->central_share_cr;
+            }
             $pct = (float) ($s->central_share_pct ?: 90);
             return $acc + ((float) $s->sanctioned_amount_cr * ($pct / 100));
         }, 0);
@@ -185,17 +195,22 @@ class MisAnalyticsController extends Controller
         }
         $approvedRequests = $prQuery->get();
 
-        $totalReleasedCr = (float) $approvedRequests->sum(function($r) {
+        $approvedClaimsCr = (float) $approvedRequests->sum(function($r) {
             return $r->approved_amount_cr !== null ? (float)$r->approved_amount_cr : (float)$r->requested_amount_cr;
         });
+        $baselineUtilisedCsCr = round(((float) $schemes->sum('fund_utilised_cs_lakh')) / 100, 2);
+        $totalReleasedCr = round($baselineUtilisedCsCr + $approvedClaimsCr, 2);
 
-        // Fallback for legacy seeded projects if payment request ledger is blank
         if ($totalReleasedCr <= 0) {
             $fmbapQuery = \App\Models\FmbapProject::query();
             if ($selectedState !== 'ALL') {
                 $fmbapQuery->where('state', $selectedState);
             }
             $totalReleasedCr = (float) $fmbapQuery->sum('released_central_share_cr');
+        }
+
+        if ($totalReleasedCr <= 0 && $selectedState !== 'ALL') {
+            $totalReleasedCr = (float) \App\Models\FmbapStatePlanSummary::where('state', $selectedState)->value('total_released_cr');
         }
 
         $totalCurtailmentCr = (float) $approvedRequests->sum(fn($r) => (float)($r->deduction_amount_cr ?? 0));
@@ -225,17 +240,22 @@ class MisAnalyticsController extends Controller
 
             $stSanctioned = (float) $stSchemes->sum('sanctioned_amount_cr');
             $stCentralOutlay = $stSchemes->reduce(function ($acc, $s) {
+                if ($s->central_share_cr !== null && (float) $s->central_share_cr > 0) {
+                    return $acc + (float) $s->central_share_cr;
+                }
                 $pct = (float) ($s->central_share_pct ?: 90);
                 return $acc + ((float) $s->sanctioned_amount_cr * ($pct / 100));
             }, 0);
             $stStateOutlay = max(0, $stSanctioned - $stCentralOutlay);
 
-            $stApprovedReqs = (float) PaymentRequest::where('state', $st)
+            $stBaselineCs = round(((float) $stSchemes->sum('fund_utilised_cs_lakh')) / 100, 2);
+            $stClaimsApproved = (float) PaymentRequest::where('state', $st)
                 ->where('status', PaymentRequest::STATUS_APPROVED)
                 ->get()
                 ->sum(function($r) {
                     return $r->approved_amount_cr !== null ? (float)$r->approved_amount_cr : (float)$r->requested_amount_cr;
                 });
+            $stApprovedReqs = round($stBaselineCs + $stClaimsApproved, 2);
             if ($stApprovedReqs <= 0) {
                 $stApprovedReqs = (float) \App\Models\FmbapProject::where('state', $st)->sum('released_central_share_cr');
             }
@@ -302,6 +322,38 @@ class MisAnalyticsController extends Controller
 
         // Sort states by highest Composite Performance Index (CPI) first
         usort($stateScorecard, fn($a, $b) => $b['cpi_score'] <=> $a['cpi_score']);
+
+        // Include any abstract-only jurisdiction (e.g. Meghalaya: XI Plan ₹3.81 Cr release, 0 scheme rows)
+        $representedStates = collect($stateScorecard)->pluck('state_name')->all();
+        $abstractExtras = \App\Models\FmbapStatePlanSummary::orderBy('sl_no')->get();
+        foreach ($abstractExtras as $abs) {
+            if (in_array($abs->state, $representedStates, true)) {
+                continue;
+            }
+            if ($selectedState !== 'ALL' && $selectedState !== $abs->state) {
+                continue;
+            }
+            if ($user && $user->isState() && $user->state !== $abs->state) {
+                continue;
+            }
+            $stateScorecard[] = [
+                'state_name'           => $abs->state,
+                'schemes_count'        => 0,
+                'sanctioned_cr'        => round((float) $abs->total_xi_xii_cost_cr + (float) $abs->beyond_xii_cost_cr, 2),
+                'central_outlay_cr'    => 0.0,
+                'state_outlay_cr'      => 0.0,
+                'released_cr'          => round((float) $abs->total_released_cr, 2),
+                'disbursal_pct'        => 100.0,
+                'avg_physical_pct'     => 100.0,
+                'completed_count'      => 0,
+                'ongoing_count'        => 0,
+                'pending_claims_count' => 0,
+                'cpi_score'            => 0.0,
+                'tier'                 => 'Abstract Only (XI Plan Release)',
+                'divisions_count'      => 0,
+                'districts_count'      => 0,
+            ];
+        }
 
         // ── 3. River Basin Matrix ────────────────────────────────────────────────
         $basinMatrix = [];
@@ -391,11 +443,15 @@ class MisAnalyticsController extends Controller
             if ($sanctioned <= 0) continue;
 
             $centralPct = (float)($s->central_share_pct ?: 90);
-            $centralEntitlement = $sanctioned * ($centralPct / 100);
+            $centralEntitlement = ($s->central_share_cr !== null && (float)$s->central_share_cr > 0)
+                ? (float)$s->central_share_cr
+                : ($sanctioned * ($centralPct / 100));
 
-            $released = (float)$s->paymentRequests->where('status', PaymentRequest::STATUS_APPROVED)->sum(function($r) {
+            $baselineCs = ((float) ($s->fund_utilised_cs_lakh ?? 0)) / 100;
+            $claimsReleased = (float)$s->paymentRequests->where('status', PaymentRequest::STATUS_APPROVED)->sum(function($r) {
                 return $r->approved_amount_cr !== null ? (float)$r->approved_amount_cr : (float)$r->requested_amount_cr;
             });
+            $released = round($baselineCs + $claimsReleased, 2);
             if ($released <= 0 && $s->fmbapProject) {
                 $released = (float)$s->fmbapProject->released_central_share_cr;
             }
@@ -482,12 +538,18 @@ class MisAnalyticsController extends Controller
         $projectMonitoringList = $schemes->map(function ($s) {
             $sanctioned = (float)$s->sanctioned_amount_cr;
             $centralPct = (float)($s->central_share_pct ?: 90);
-            $centralEntitlement = $sanctioned * ($centralPct / 100);
-            $stateEntitlement = max(0, $sanctioned - $centralEntitlement);
+            $centralEntitlement = ($s->central_share_cr !== null && (float)$s->central_share_cr > 0)
+                ? (float)$s->central_share_cr
+                : ($sanctioned * ($centralPct / 100));
+            $stateEntitlement = ($s->state_share_cr !== null && (float)$s->state_share_cr > 0)
+                ? (float)$s->state_share_cr
+                : max(0, $sanctioned - $centralEntitlement);
 
-            $released = (float)$s->paymentRequests->where('status', PaymentRequest::STATUS_APPROVED)->sum(function($r) {
+            $baselineCs = ((float) ($s->fund_utilised_cs_lakh ?? 0)) / 100;
+            $claimsReleased = (float)$s->paymentRequests->where('status', PaymentRequest::STATUS_APPROVED)->sum(function($r) {
                 return $r->approved_amount_cr !== null ? (float)$r->approved_amount_cr : (float)$r->requested_amount_cr;
             });
+            $released = round($baselineCs + $claimsReleased, 2);
             if ($released <= 0 && $s->fmbapProject) {
                 $released = (float)$s->fmbapProject->released_central_share_cr;
             }
@@ -774,8 +836,10 @@ class MisAnalyticsController extends Controller
                 'latest_sanction_no'     => $latestPr?->sanction_order_no ?: ($isCompleted ? 'Sanctioned' : 'Pending'),
                 'latest_sanction_date'   => $latestPr?->sanction_order_date?->format('d/m/Y') ?: 'N/A',
                 'latest_inspection_date' => $latestReport?->bb_reviewed_at?->format('d/m/Y') ?: 'N/A',
-                'active_claim_status'    => $activePr?->status ?: ($isCompleted ? 'COMPLETED' : 'NO_ACTIVE_CLAIM'),
-                'remarks'                => $remarks,
+                'active_claim_status'        => $activePr?->status ?: ($isCompleted ? 'COMPLETED' : 'NO_ACTIVE_CLAIM'),
+                'bb_recommended_amount_cr'   => $activePr?->bb_recommended_amount_cr !== null ? (float)$activePr->bb_recommended_amount_cr : null,
+                'bb_recommended_date'        => $activePr?->bb_recommended_date ? \Carbon\Carbon::parse($activePr->bb_recommended_date)->format('d M Y') : null,
+                'remarks'                    => $remarks,
             ];
         });
 
@@ -930,6 +994,7 @@ class MisAnalyticsController extends Controller
                 'instalment'               => $instalment,
                 'requested_amount_cr'      => $claimedCr,
                 'bb_recommended_amount_cr' => $bbRecCr,
+                'bb_recommended_date'      => $t->bb_recommended_date ? \Carbon\Carbon::parse($t->bb_recommended_date)->format('d M Y') : null,
                 'approved_amount_cr'       => $approvedCr,
                 'status'                   => $t->status,
                 'status_label'             => $statusLabel,
@@ -1008,6 +1073,7 @@ class MisAnalyticsController extends Controller
             'project_monitoring'      => $projectMonitoringList,
             'project_monitoring_kpis' => $projectMonitoringKpis,
             'ticket_tracker'          => $ticketTracker,
+            'state_plan_summaries'    => \App\Models\FmbapStatePlanSummary::orderBy('sl_no')->get(),
         ];
     }
 }
